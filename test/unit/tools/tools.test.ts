@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Client } from "@modelcontextprotocol/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAP_KEY_PLACEHOLDER } from "../../../src/common/index.js";
+import { QUESTION_KINDS, QUESTIONS, questionGuide } from "../../../src/maplinks/questions.js";
 import { createServer } from "../../../src/server/create.js";
 import { INSTRUCTIONS } from "../../../src/server/instructions.js";
 import { TOOLS } from "../../../src/tools/index.js";
@@ -190,26 +191,58 @@ describe("knowledge tools", () => {
 describe("URL tools", () => {
   it("[REQ-FR-MAP-012] [REQ-FR-DATA-008] builds Fire Map links from live coverage", async () => {
     const result = await call("firms_build_fire_map_url", {
+      question: "detail",
       area: BOX,
       sensors: ["viirs_noaa20"],
       start_date: "2026-07-30",
       end_date: "2026-08-01",
     });
-    // The map's top-of-list layer across the end of standard coverage (no split), then the
-    // same view colored by time since detection.
+    // The map's top-of-list layer across the end of standard coverage: no split by processing.
     expect(
       result.links.map((l: { dates: string; layers: string[] }) => [l.dates, l.layers[0]]),
-    ).toEqual([
-      ["2026-07-30..2026-08-01", "fires_viirs_noaa20"],
-      ["2026-07-30..2026-08-01", "fires_viirs_noaa20"],
-    ]);
+    ).toContainEqual(["2026-07-30..2026-08-01", "fires_viirs_noaa20"]);
+    expect(result.links.every((l: { dates: string }) => l.dates === "2026-07-30..2026-08-01")).toBe(
+      true,
+    );
     expect(result.coverage.checked).toBe(true);
     expect(result.limitations).toMatch(/cannot fetch, summarize, count, or chart/);
   });
 
+  it("[REQ-FR-MAP-011] requires a question kind and explains each one from the registry", async () => {
+    await expect(call("firms_build_fire_map_url", { area: BOX })).rejects.toThrow(/question/);
+    const tools = (await client.listTools()).tools;
+    const tool = tools.find((t) => t.name === "firms_build_fire_map_url");
+    const schema = tool?.inputSchema as {
+      required: string[];
+      properties: Record<string, { description?: string }>;
+    };
+    expect(schema.required).toContain("question");
+    expect(schema.properties.question?.description).toContain(questionGuide());
+    for (const field of ["smoke_focus", "detailed", "processing"]) {
+      expect(schema.properties[field], field).toBeDefined();
+    }
+    expect(tool?.outputSchema?.properties).toHaveProperty("faq_entries");
+  });
+
+  it("[REQ-FR-MAP-014] returns the step fields of each link and the FAQ entries", async () => {
+    const result = await call("firms_build_fire_map_url", { question: "overview", area: BOX });
+    expect(result.faq_entries).toBeInstanceOf(Array);
+    const link = result.links[0];
+    expect(typeof link.step).toBe("number");
+    expect(typeof link.title).toBe("string");
+    expect(typeof link.look_for).toBe("string");
+    expect(typeof link.answers_question).toBe("boolean");
+    expect(
+      result.links.filter((l: { answers_question: boolean }) => l.answers_question),
+    ).toHaveLength(1);
+  });
+
   it("[REQ-FR-DATA-008] still answers when the map date service fails, and says so", async () => {
     mapDates = async () => new Response("busy", { status: 503 });
-    const result = await call("firms_build_fire_map_url", { start_date: "2026-07-01" });
+    const result = await call("firms_build_fire_map_url", {
+      question: "overview",
+      start_date: "2026-07-01",
+    });
     expect(result.coverage).toMatchObject({ checked: false, source: "snapshot" });
     expect(result.links).toHaveLength(1);
   });
@@ -351,6 +384,22 @@ describe("server instructions", () => {
       expect(INSTRUCTIONS, phrase).toContain(phrase);
     }
     for (const name of TOOL_NAMES) expect(INSTRUCTIONS, name).toContain(name);
+  });
+});
+
+describe("server instructions for map links", () => {
+  it("[REQ-FR-MAP-017] tells the model to use only tool-built links and to present steps", () => {
+    for (const phrase of [
+      "only links this tool returned",
+      "Never write, shorten, or edit a Fire Map URL",
+      "smoke always wins",
+    ]) {
+      expect(INSTRUCTIONS).toContain(phrase);
+    }
+    for (const kind of QUESTION_KINDS) expect(INSTRUCTIONS).toContain(kind);
+    for (const q of Object.values(QUESTIONS)) {
+      for (const ex of q.examples) expect(INSTRUCTIONS).toContain(ex);
+    }
   });
 });
 
