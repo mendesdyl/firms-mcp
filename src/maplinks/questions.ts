@@ -13,6 +13,7 @@ import type { FireMapInput } from "./builder.js";
 import type { MapName } from "./catalog.js";
 import type { LinkSpec, Period, View } from "./link.js";
 import { burnedAreaSet, detailSet, overviewSet } from "./sets/simple.js";
+import { smokeSet } from "./sets/smoke.js";
 
 export { splitRange } from "./layers.js";
 
@@ -108,7 +109,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.fire-map.what-is-the-best-way-to-view-smoke-in-the-fire-map",
       "faq.fire-map.why-should-i-care-about-using-the-noaa-20-omps-ai-instead-of-or",
     ],
-    build: notBuiltYet("smoke"),
+    build: smokeSet,
   },
   missing_detections: {
     id: "missing_detections",
