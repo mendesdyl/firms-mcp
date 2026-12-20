@@ -262,6 +262,20 @@ evidence, and the computed ARL.)*
 - Next: ARL4-M1 (TypeScript integration), ARL4-M2 (revised operations and governance,
   owner review). Goal ARL unchanged (7; fallback 6 without a partner).
 
+### L-9 — 2026-12-20 — Guided Fire Map link sets (`feature/guided-map-links`, WK-32)
+
+- Owner feedback from chat-client testing led to
+  [ADR-0014](../decisions/0014-guided-fire-map-link-sets.md): `firms_build_fire_map_url`
+  2.0.0 takes a required `question` kind and returns a guided set of links; mode follows the
+  question (smoke always wins); map links use the map's own top-of-list layers instead of
+  choosing standard or NRT by date. FR-MAP-007 is superseded; FR-MAP-011 … 017 are new.
+- Milestones: none reopened or closed. ARL4-M1 (integration verified on the TypeScript server
+  against the real map) gains evidence: the layer, `t:` and date behaviour was checked on the
+  live map on 2026-12-20 ([MAP_LINKS](../design/MAP_LINKS.md)), and the new requirements carry
+  tests. ARL4-M2 is unchanged.
+- **Computed ARL: 3** (unchanged). Next: ARL4-M1 and ARL4-M2 as in L-8; live checks of the
+  guided sets are recorded in MAP_LINKS "Verification performed" when run.
+
 ## Fiscal Year ARL
 
 | Fiscal year | Date assessed | ARL | Notes |

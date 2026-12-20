@@ -9,7 +9,9 @@
 #
 # Fields: id, title, source (who/what asked for it), rationale, priority
 # (must|should|could), verification (test|inspection|demonstration|analysis),
-# design (ADR or design doc), status (planned|implemented|verified|deferred).
+# design (ADR or design doc), status (planned|implemented|verified|deferred|superseded).
+# `superseded` (ADR-0014) marks a requirement a later decision replaced; it keeps its ID and
+# needs no test.
 #
 # Iteration 2 (ADR-0011, 2026-11-18): statuses describe the TypeScript server. Every
 # requirement the Python server had implemented went back to `planned` until the TypeScript
@@ -235,8 +237,8 @@ requirements:
     design: ADR-0006
     status: implemented
   - id: FR-MAP-003
-    title: Map API source IDs to Fire Map layer IDs, including the standard-processing layers, so API URLs and map links describe the same data
-    source: ADR-0006
+    title: "Map API source IDs to Fire Map layer IDs, including the standard-processing layers, so API URLs and map links describe the same data; map links use the layers the map lists first (FR-MAP-012), and the standard and NRT layers only when a user asks to compare them (`processing: compare`)"
+    source: ADR-0006; reworded by owner feedback 2026-12-20
     rationale: Consistency between data and map.
     priority: must
     verification: test
@@ -567,13 +569,13 @@ requirements:
     design: ADR-0011
     status: implemented
   - id: FR-MAP-007
-    title: Fire Map links for past dates covered by standard data use the standard-processing layers; sensors without one (Landsat; VIIRS NOAA-21 gained a standard product by 2026-11-18) use NRT and the description says so
-    source: Owner decision 2026-11-02
-    rationale: Standard data first, also on the map.
+    title: "Superseded by FR-MAP-012 (ADR-0014): Fire Map links no longer choose standard or NRT layers by date. Earlier text: past dates covered by standard data used the standard-processing layers; sensors without one used NRT and the description said so"
+    source: Owner decision 2026-11-02; superseded by owner feedback 2026-12-20
+    rationale: The map's own top-of-list layers already show FIRMS's best data, standard where it exists. FIRMS API URLs keep standard-first (FR-URL-001 and related).
     priority: must
     verification: test
-    design: ADR-0011
-    status: implemented
+    design: ADR-0014
+    status: superseded
   - id: FR-MAP-008
     title: Fire Map links put an area or point in the middle of the part of the map left in view (a 1512 x 860 window less the map's menu and bars), zoomed so the area (90 % of an agent's rough box) fills it, in the map's own precision, and never use the map's area-of-interest form (`i:`), which draws a box the user cannot turn off
     source: Owner feedback 2026-11-18 (gray box on the map; Maryland zoomed in and centered, for every request)
@@ -583,20 +585,76 @@ requirements:
     design: ADR-0006
     status: implemented
   - id: FR-MAP-009
-    title: Smoke / Aerosols links show the map's fire layers with the OMPS Aerosol Index (NOAA-20 from 2025-04-28, else Suomi NPP) for the last day of the period, with its stretched palette, at a regional zoom (7.1 or wider for an area); the period is written as explicit days
-    source: Owner feedback 2026-11-18 (Saibai Island smoke example)
+    title: Smoke / Aerosols links show the map's fire layers with the OMPS Aerosol Index (NOAA-20 from 2025-04-28, else Suomi NPP) and true-color imagery for the last day of the period, with its stretched palette, at a regional zoom (7.1 or wider for an area); the period is written as explicit days, and a range ends with the last day
+    source: Owner feedback 2026-11-18 (Saibai Island smoke example); reworded 2026-12-20
     rationale: Aerosol indices rise during smoke events; the agent should infer the smoke view from the user's question rather than wait for layer names.
     priority: must
     verification: test
     design: ADR-0006
     status: implemented
   - id: FR-MAP-010
-    title: Fire Map links write fire layers sorted by ID, as the map writes them, and use the Dark Gray basemap for fire views where the mode offers it (Blue Marble in Basic and Smoke / Aerosols modes); views of a place show the detailed borders and roads overlay (`countries`), the default world view the basic one; the US/Canada map shows Landsat by default where it has data
-    source: Owner feedback 2026-11-18 (Maryland example; detailed borders as points of reference)
+    title: Fire Map links write fire layers sorted by ID and follow the map's layer order and segment order (`t:`, `m:`, `d:`, `l:`, `@`); fire-only Advanced views use the Dark Gray basemap, views with imagery and the Basic and Smoke / Aerosols modes use Blue Marble; views of a place show the detailed borders and roads overlay (`countries`), the default world view the basic one; the US/Canada map shows Landsat by default where it has data
+    source: Owner feedback 2026-11-18 (Maryland example; detailed borders as points of reference); reworded 2026-12-20
     rationale: Detections stand out on Dark Gray; links match what a power user would copy from the map.
     priority: should
     verification: test
     design: ADR-0006
+    status: implemented
+  - id: FR-MAP-011
+    title: "`firms_build_fire_map_url` requires a `question` kind (overview, smoke, missing_detections, timing, next_overpass, fire_progress, detail, burned_area); the kind sets the mode: Basic by default, Advanced for detailed questions, Smoke / Aerosols whenever smoke comes up (it wins over any `mode`, with a note), Burned area for burn scars; `sensors` or `detailed` moves overview and fire_progress to Advanced"
+    source: Owner feedback 2026-12-20
+    rationale: A beginner's simple question must not land in Advanced mode, and a smoke question must always get the smoke view; the server cannot see the question, so the model classifies it and the tool decides the rest.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-012
+    title: "Fire Map links use the fire layers at the top of the map's own list in every mode (`fire_layers_basic`; the plain per-satellite layers in the other modes, with the mode's default satellites unless the user narrows them); `_sp` and `_nrt` layers appear only with `processing: compare`; a satellite with no data for the dates is left out and the description says so"
+    source: Owner feedback 2026-12-20 (FIRMS "will always make the 'best' data available by default")
+    rationale: The map already shows standard data where it exists, so the server need not choose, and links look like ones copied from the map.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-013
+    title: "Imagery and perimeters on guided links: one true-color layer per link for its day (NOAA-21, else NOAA-20, else S-NPP, else MODIS, by where its imagery covers the day) on the Blue Marble basemap; on the US/Canada map `fire-perimeter` when the last day is within 7 days, `fire-perimeter=all` within 12 months, none (with a note) when older"
+    source: Owner feedback 2026-12-20 (Jasper answer from FIRMS support; perimeter links)
+    rationale: Matches the gold-standard answer and the map's own perimeter options.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-014
+    title: Timing questions and day-by-day sets use Time Based coloring (`t:tsd`, hours, for a link of one day or less; `t:tsd-daily`, days up to 5, for two days or more), and day-by-day sets give one link per day without naming a future day
+    source: Owner feedback 2026-12-20
+    rationale: Time since detection tells apart detections from different overpasses; the map has no future days.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-015
+    title: Smoke sets always carry fires, the OMPS Aerosol Index and true-color imagery, one link for the period and one per day (up to 7, newest first); `smoke_focus` adds the pyrocumulonimbus Aerosol Index or a GOES GeoColor step inside GOES coverage, with a note outside it
+    source: Owner feedback 2026-12-20 (Papua New Guinea smoke question)
+    rationale: Smoke needs the aerosol and imagery layers to be seen, and a day-by-day view shows how it moved.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-016
+    title: A link longer than the map's longest `d:` range (31 days in every mode) is split into consecutive links of at most 31 days in the same mode, with a note; the mode never changes to fit
+    source: Owner feedback 2026-12-20
+    rationale: The map collapses a longer range to its last day, so the user would not see every day.
+    priority: must
+    verification: test
+    design: ADR-0014
+    status: implemented
+  - id: FR-MAP-017
+    title: Fire Map results are guided sets of ordered steps, each with a short plain-language `title`, a `look_for` sentence, and `answers_question` (exactly one step true), plus the FAQ entry IDs to quote (`faq_entries`); the server instructions tell the model to give only links the tool returned, unchanged
+    source: Owner feedback 2026-12-20
+    rationale: Many links with one clearly marked answer help a beginner without overwhelming them; a link the tool did not build may be wrong.
+    priority: must
+    verification: test
+    design: ADR-0014
     status: implemented
   - id: FR-DATA-015
     title: The source catalog lists standard-processing sources first and marks them preferred
