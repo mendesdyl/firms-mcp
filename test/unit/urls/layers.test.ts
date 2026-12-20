@@ -107,6 +107,8 @@ describe("guided link layer choices", () => {
       "Terra_Orbit_Asc",
       "Terra_Orbit_Dsc",
     ]);
+    // Suomi NPP's tracks have the map's own IDs (catalog and live map).
+    expect(orbitLayers(["viirs_snpp"])).toEqual(["Suomi_NPP_Orbit_Asc", "Suomi_NPP_Orbit_Dsc"]);
     expect(aerosolLayer("2026-11-18", true)).toBe("noaa20_omps_aerosol_pyro");
     expect(aerosolLayer("2020-01-01", true)).toBe("snpp_omps_aerosol_pyro");
     expect(goesLayer(-118.5, 34.1, TODAY, TODAY)).toBe("goes_w_color");

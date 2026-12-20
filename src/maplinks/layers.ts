@@ -119,7 +119,7 @@ export function timeBasedTab(start: IsoDate, end: IsoDate): "tsd" | "tsd-daily" 
 const ORBIT_LAYERS: Record<SensorId, string[]> = {
   viirs_noaa20: ["NOAA-20_Orbit_Asc", "NOAA-20_Orbit_Dsc"],
   viirs_noaa21: ["NOAA-21_Orbit_Asc", "NOAA-21_Orbit_Dsc"],
-  viirs_snpp: ["NPP_Orbit_Asc", "NPP_Orbit_Dsc"],
+  viirs_snpp: ["Suomi_NPP_Orbit_Asc", "Suomi_NPP_Orbit_Dsc"],
   modis: ["Aqua_Orbit_Asc", "Aqua_Orbit_Dsc", "Terra_Orbit_Asc", "Terra_Orbit_Dsc"],
   landsat: [],
 };

@@ -12,6 +12,7 @@ import type { Coverage, SensorId } from "../sources/index.js";
 import type { FireMapInput } from "./builder.js";
 import type { MapName } from "./catalog.js";
 import type { LinkSpec, Period, View } from "./link.js";
+import { fireProgressSet, missingDetectionsSet, nextOverpassSet, timingSet } from "./sets/days.js";
 import { burnedAreaSet, detailSet, overviewSet } from "./sets/simple.js";
 
 export { splitRange } from "./layers.js";
@@ -123,7 +124,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.caveats.how-do-i-know-if-a-fire-detection-was-missed-due-to-cloud-or",
       "faq.getting-started.what-time-does-the-satellite-pass-over-my-area",
     ],
-    build: notBuiltYet("missing_detections"),
+    build: missingDetectionsSet,
   },
   timing: {
     id: "timing",
@@ -137,7 +138,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.getting-started.what-time-does-the-satellite-pass-over-my-area",
       "faq.swaths.what-is-a-satellite-swath",
     ],
-    build: notBuiltYet("timing"),
+    build: timingSet,
   },
   next_overpass: {
     id: "next_overpass",
@@ -152,7 +153,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.swaths.what-is-a-satellite-swath",
       "faq.swaths.why-do-i-sometimes-see-gaps-between-swaths-near-the-equator",
     ],
-    build: notBuiltYet("next_overpass"),
+    build: nextOverpassSet,
   },
   fire_progress: {
     id: "fire_progress",
@@ -166,7 +167,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.getting-started.what-does-a-fire-detection-mean-on-the-ground",
       "faq.us-canada.how-do-i-interpret-use-wildfire-perimeter-data-in-the-context",
     ],
-    build: notBuiltYet("fire_progress"),
+    build: fireProgressSet,
   },
   detail: {
     id: "detail",

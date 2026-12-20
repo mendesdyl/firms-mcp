@@ -255,7 +255,8 @@ export function describeLink(spec: LinkSpec, view: View): string {
   const modeLabel = MAP_CATALOG.modes.get(spec.mode)?.label ?? spec.mode;
   const dates =
     spec.start === null
-      ? (PERIOD_TEXT[spec.dates as Period] ?? spec.dates)
+      ? // A period by name, or `today,today` (today, whatever day the link is opened).
+        (PERIOD_TEXT[spec.dates.split(",")[0] as Period] ?? spec.dates)
       : `${describeDates(spec.start, spec.end ?? spec.start)} (UTC)`;
   const titles = (ids: string[]) => ids.map((id) => layerTitle(layerId(id))).join(", ");
   const parts: string[] = [];
@@ -280,7 +281,7 @@ export function describeLink(spec: LinkSpec, view: View): string {
   if (spec.imagery) parts.push(`over ${titles([spec.imagery])} imagery`);
   return (
     `Opens the FIRMS ${spec.map === "us-canada" ? "US/Canada " : ""}Fire Map (${modeLabel}) showing ` +
-    `${titles(spec.fires)} for ${dates}${parts.length ? `, ${parts.join(", ")}` : ""}, ` +
+    `${spec.fires.length ? titles(spec.fires) : "no fire layers"} for ${dates}${parts.length ? `, ${parts.join(", ")}` : ""}, ` +
     `over ${view.where}, on the ${layerTitle(spec.basemap)} basemap. ` +
     `FIRMS shows its best data, standard processing where available (FAQ entry ${SP_VS_NRT_ENTRY}). ` +
     `The map, not this server, renders FIRMS data; times are UTC.`
