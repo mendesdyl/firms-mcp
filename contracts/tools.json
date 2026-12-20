@@ -1,6 +1,6 @@
 {
   "server": "firms-mcp-server",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "tools": [
     {
       "name": "firms_search_knowledge",
@@ -438,9 +438,9 @@
     },
     {
       "name": "firms_build_fire_map_url",
-      "version": "1.0.1",
-      "title": "Build a FIRMS Fire Map link",
-      "description": "Build links that open the FIRMS Fire Map (global, or the US/Canada map) on a place, dates, and layers, each with a plain-language `description` of what it will show. No MAP_KEY is needed. Links look like ones copied from the map itself: the area or point sits in the middle of the part of the map left in view (left of the map's menu), zoomed in to fill it, with no box drawn; fire layers come in the map's own order; fire views use the Dark Gray basemap so detections stand out; and views of a place show the detailed borders and roads overlay for reference.\n\nChoose `mode` from what the user wants to learn, not only from the words they use. If they mention smoke, haze, air quality, or how fires affect the air, use mode 'smoke' without asking: the link adds FIRMS's OMPS Aerosol Index layer for the last day of the period over the fire layers, at a regional zoom, because smoke travels far from its fires. FIRMS describes this mode as providing \"satellite products useful for highlighting the extent and tracking the transport of smoke\". For burned area use 'burned_area'.\n\nStandard data first: for past dates (Advanced mode), each sensor shows its standard-processing (SP) layer where FIRMS's SP data cover the dates and its near real-time (NRT) layer after that; if that choice changes inside the period, you get one link per stretch. Recent periods (`today` … `7days`) use NRT, because SP cannot exist yet. Smoke mode has no SP layers and says so in `notes`. With neither dates nor sensors nor mode the link is the map's own default (Basic mode, last 24 hours). Coverage comes from FIRMS's map date service; `coverage.checked: false` means it could not be reached and saved dates were used.\n\nGive either `area` (the map is centered and zoomed to show it) or `center` with `zoom`; and either `period` or `start_date`/`end_date` (UTC). Present each link as a Markdown link with short text, for example [Open the FIRMS Fire Map](url), rather than the raw URL, followed by its description and `notes`. You have not seen the map: do not describe fires or smoke on it.",
+      "version": "2.0.0",
+      "title": "Build a FIRMS Fire Map link set",
+      "description": "Build a guided set of links that open the FIRMS Fire Map (global, or the US/Canada map) on a place, dates, and layers. Choose `question` from what the user wants to learn; the tool picks the map mode and builds the steps. Each link is one step with a short `title`, a plain `look_for` sentence, and a `description` of what it will show; exactly one step has `answers_question: true`. No MAP_KEY is needed.\n\nBasic mode is the default, because most questions are simple. Smoke always wins: any question about smoke, haze, aerosols or air quality uses `question: smoke` and Smoke & Aerosols mode, whatever other mode is named. Ask for detail (`detailed`, named `sensors`, or a detail question) only when the user wants satellite-by-satellite views.\n\nLinks look like ones copied from the map itself: no area box is drawn, the place sits in the middle of the part of the map left in view, and the fire layers are the map's own top-of-list layers. FIRMS shows its best data in those top layers (standard processing where it exists, near real-time after that), so the tool does not switch between them by date; say so with the `faq_entries` it returns. A range longer than 31 days is split into consecutive links with a note.\n\nGive either `area` (the map is centered and zoomed to show it) or `center` with `zoom`; and either `period` or `start_date`/`end_date` (UTC). Present the steps as a numbered list, the step marked as the answer first, each as a Markdown link with short text rather than the raw URL, followed by `look_for` and `notes`. Give only links this tool returned, unchanged. You have not seen the map: do not describe fires or smoke on it.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -451,6 +451,20 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "question": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "smoke",
+              "missing_detections",
+              "timing",
+              "next_overpass",
+              "fire_progress",
+              "detail",
+              "burned_area"
+            ],
+            "description": "Pick `question` from what the user wants to learn, not only from their words; smoke always wins: any question about smoke, haze, aerosols or air quality is `smoke`. Otherwise questions stay simple (`overview`) unless they ask for detail.\n- overview: Where fires are, or what is happening in a place, with no special detail asked for. This is the default kind; it opens the simple Basic view, past dates included. Examples: \"Where are the fires in California right now?\"; \"Show me fires in Maryland in July 2026.\"\n- smoke: Smoke, haze, aerosols, air quality, or how fires affect the air. Smoke always wins: use it even when the question also names satellites, dates or other details. Examples: \"I live south west papua new guinea. I would like to see how the fire detections are affecting smoke over the past week.\"; \"Is the haze over Sydney today coming from bushfire smoke?\"; \"Did the fire make its own storm cloud (pyrocumulonimbus)?\"\n- missing_detections: Why there are no detections, or fewer than expected, for a fire: clouds or smoke hiding it, gaps between satellite passes, or 'I can't see the fire on the map'. Examples: \"Why are there no active fire detections visible in FIRMS for the wildfire in Jasper, BC (July 24th, 2024)?\"; \"Why can't I see the fire near my town on the map today?\"\n- timing: When fires were detected: detection times, which came first, or which satellite pass saw them. Examples: \"What time was the fire first detected?\"; \"Which satellite pass picked up the fire on Tuesday?\"\n- next_overpass: When satellites will next pass over a place, or where their orbit tracks and swaths fall today. Examples: \"When will a satellite next pass over Los Angeles?\"; \"Show me today's satellite orbit tracks over Portugal.\"\n- fire_progress: How a fire grew or moved over several days, or a day-by-day comparison of a long event. Examples: \"How did the Palisades fire grow over its first week?\"; \"Show me the Park Fire day by day.\"\n- detail: The user names a satellite or sensor, fire perimeters, geostationary satellites or other specific layers, or wants to compare standard with near real-time data. Examples: \"Show only NOAA-21 VIIRS detections near Athens for yesterday.\"; \"Show the fire perimeters for the fires in Oregon.\"; \"Compare standard and near real-time detections for July 2026.\"\n- burned_area: Burn scars, or the area a fire burned. Examples: \"Show me the burn scar from the Dixie Fire.\""
+          },
           "map": {
             "default": "global",
             "description": "'us-canada' opens FIRMS US/Canada, which has extra US/Canada layers",
@@ -546,6 +560,7 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           },
           "sensors": {
+            "description": "Satellites to show one by one; naming them makes the question detailed (Advanced mode)",
             "minItems": 1,
             "maxItems": 5,
             "type": "array",
@@ -558,11 +573,29 @@
                 "modis",
                 "landsat"
               ]
-            },
-            "description": "Sensors to use. Omit for the defaults (VIIRS NOAA-20, NOAA-21, Suomi NPP, MODIS; each only for dates FIRMS has its data). landsat covers US/Canada only."
+            }
+          },
+          "smoke_focus": {
+            "description": "For `smoke`: 'pyrocumulonimbus' for storm clouds a fire makes (matching Aerosol Index), 'daytime_movement' for how smoke moves in daylight (GOES GeoColor where GOES reaches)",
+            "type": "string",
+            "enum": [
+              "pyrocumulonimbus",
+              "daytime_movement"
+            ]
+          },
+          "detailed": {
+            "description": "Move `overview` and `fire_progress` to Advanced mode, with per-satellite layers",
+            "type": "boolean"
+          },
+          "processing": {
+            "description": "'compare' shows the standard and near real-time layers side by side (Advanced mode); leave out otherwise",
+            "type": "string",
+            "enum": [
+              "compare"
+            ]
           },
           "mode": {
-            "description": "Map mode. 'smoke' for smoke, haze, or air quality (adds the OMPS Aerosol Index); 'burned_area' for burn scars; otherwise leave it out (advanced for sensors or past dates, else basic)",
+            "description": "Only when the user names a map mode; otherwise leave it out, because `question` picks it. Smoke questions ignore it, with a note",
             "type": "string",
             "enum": [
               "basic",
@@ -573,7 +606,7 @@
             ]
           },
           "basemap": {
-            "description": "Basemap layer ID; default 'dark_gray' for fire views, 'earth' (Blue Marble) in basic and smoke modes",
+            "description": "Basemap layer ID; default 'dark_gray' for fire-only Advanced and Burned area links, 'earth' (Blue Marble) otherwise",
             "type": "string",
             "maxLength": 80
           },
@@ -597,6 +630,7 @@
           }
         },
         "required": [
+          "question",
           "map"
         ],
         "additionalProperties": false
@@ -612,6 +646,24 @@
               "properties": {
                 "url": {
                   "type": "string"
+                },
+                "step": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Step number from 1; the parts of a split range share one"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Short plain name of the step"
+                },
+                "look_for": {
+                  "type": "string",
+                  "description": "What to look for on the map, in plain words"
+                },
+                "answers_question": {
+                  "type": "boolean",
+                  "description": "True for the one step that answers the question"
                 },
                 "map": {
                   "type": "string"
@@ -648,6 +700,10 @@
               },
               "required": [
                 "url",
+                "step",
+                "title",
+                "look_for",
+                "answers_question",
                 "map",
                 "mode",
                 "dates",
@@ -664,6 +720,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "faq_entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of the FAQ entries to quote for this question"
           },
           "coverage": {
             "type": "object",
@@ -701,6 +764,7 @@
         "required": [
           "links",
           "notes",
+          "faq_entries",
           "coverage",
           "limitations"
         ],
