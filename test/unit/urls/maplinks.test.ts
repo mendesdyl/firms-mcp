@@ -202,6 +202,20 @@ describe("Fire Map links", () => {
     expect(allowedLayers("advanced").has("fires_viirs_noaa21_sp")).toBe(true);
   });
 
+  it("[REQ-FR-MAP-002] allows the plain orbit-track layers in Advanced mode, as the live map does", () => {
+    for (const id of [
+      "NOAA-21_Orbit_Asc",
+      "NOAA-21_Orbit_Dsc",
+      "NOAA-20_Orbit_Asc",
+      "Suomi_NPP_Orbit_Dsc",
+      "Terra_Orbit_Asc",
+      "Aqua_Orbit_Dsc",
+    ])
+      expect(allowedLayers("advanced").has(id), id).toBe(true);
+    expect(allowedLayers("basic").has("NOAA-21_Orbit_Asc")).toBe(false);
+    expect(allowedLayers("advanced").has("fire-perimeter")).toBe(true);
+  });
+
   it("[REQ-FR-DATA-002] validates dates, places, and zoom", () => {
     expect(() => build({ start_date: "2026-11-19" })).toThrow(/in the future/);
     expect(() => build({ period: "24hrs", start_date: "2026-07-01" })).toThrow(

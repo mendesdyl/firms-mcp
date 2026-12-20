@@ -63,6 +63,28 @@ export const LINKABLE_MODES = [
 ] as const;
 export type LinkableMode = (typeof LINKABLE_MODES)[number];
 
+/**
+ * Extra layers per mode that the catalog's modules do not list, merged into `allowedLayers`.
+ * Checked 2026-12-20: the live map keeps the plain orbit-track layers in `m:advanced` links
+ * (the catalog lists them under the `orbits-smoke` module, which Advanced does not carry), and
+ * the fire perimeter (`fire-perimeter`, an alert layer) in `m:advanced` perimeter links.
+ */
+export const VERIFIED_EXTRA_LAYERS: Readonly<Record<string, readonly string[]>> = {
+  advanced: [
+    "fire-perimeter",
+    "Suomi_NPP_Orbit_Asc",
+    "Suomi_NPP_Orbit_Dsc",
+    "NOAA-20_Orbit_Asc",
+    "NOAA-20_Orbit_Dsc",
+    "NOAA-21_Orbit_Asc",
+    "NOAA-21_Orbit_Dsc",
+    "Terra_Orbit_Asc",
+    "Terra_Orbit_Dsc",
+    "Aqua_Orbit_Asc",
+    "Aqua_Orbit_Dsc",
+  ],
+};
+
 const allowedCache = new Map<string, ReadonlySet<string>>();
 
 /** Layer IDs `mode` can display. */
@@ -79,6 +101,7 @@ export function allowedLayers(mode: string): ReadonlySet<string> {
         if (layer.tag === module.tag) allowed.add(layer.id);
     }
   }
+  for (const id of VERIFIED_EXTRA_LAYERS[mode] ?? []) allowed.add(id);
   for (const id of allowed) if (!MAP_CATALOG.layers.has(id)) allowed.delete(id);
   allowedCache.set(mode, allowed);
   return allowed;
