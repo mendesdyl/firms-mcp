@@ -38,6 +38,7 @@ import {
   summarizeCoverage,
 } from "../sources/index.js";
 import { allowedLayers, LINKABLE_MODES, layerTitle, MAP_CATALOG, type MapName } from "./catalog.js";
+import { AEROSOL_OPTIONS, aerosolLayer } from "./layers.js";
 
 export const REFERRAL = { utm_source: "firms-mcp", utm_medium: "mcp" } as const;
 export const PERIODS = ["today", "24hrs", "48hrs", "72hrs", "7days"] as const;
@@ -97,20 +98,6 @@ const BOX_FILL = 0.9;
 export const SMOKE_MAX_ZOOM = 7.1;
 /** Zoom for a center given without one. */
 const CENTER_ZOOM = 8;
-
-/**
- * OMPS Aerosol Index layers, newest first, with the dates the map's layer configuration gives
- * them (bundle firms_map.8994472e.js, 2026-11-18). Suomi NPP data stopped on 2026-11-02.
- */
-const AEROSOL_LAYERS: readonly { id: string; from: IsoDate; to: IsoDate | null }[] = [
-  { id: "noaa20_omps_aerosol", from: "2025-04-28", to: null },
-  { id: "snpp_omps_aerosol", from: "2012-01-26", to: "2026-11-02" },
-];
-/**
- * Default palette, stretched ("squashed") to the values on screen, as the map writes it for
- * these layers by default; it makes faint smoke stand out.
- */
-const AEROSOL_OPTIONS = "=pal-default..squash";
 
 export interface FireMapInput {
   map?: MapName | undefined;
@@ -199,11 +186,6 @@ export function formatView(longitude: number, latitude: number, zoom: number): s
     return Number(text) === 0 ? (0).toFixed(digits) : text;
   };
   return `@${fixed(longitude)},${fixed(latitude)},${fixed(zoom)}z`;
-}
-
-/** The newest OMPS Aerosol Index layer with data on `day`, if any. */
-export function aerosolLayer(day: IsoDate): string | undefined {
-  return AEROSOL_LAYERS.find((l) => l.from <= day && (l.to === null || day <= l.to))?.id;
 }
 
 function checkDates(input: FireMapInput, today: IsoDate): { start: IsoDate; end: IsoDate } {
