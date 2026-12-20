@@ -1,6 +1,6 @@
 # Guided Fire Map Link Sets — Design
 
-Status: draft for owner approval (2026-12-20); builder check done the same day. Branch `feature/guided-map-links` (from `main`
+Status: approved by the owner on 2026-12-20, with the perimeter and Time Based notes in §5.3; builder check done the same day. Branch `feature/guided-map-links` (from `main`
 `0f7c5da`). Builds on [MAP_LINKS.md](MAP_LINKS.md) and [ADR-0006](../decisions/0006-firms-fire-map-deep-links.md);
 replaces [ADR-0011 §4](../decisions/0011-keyless-scope-typescript-rewrite-standard-data-first.md)
 for Fire Map links only.
@@ -119,7 +119,6 @@ This design still adds a rule against hand-written links (§5.6).
   - GOES GeoColor has `minDate: -90` (the last 90 days) and a 30-minute time step.
   - `fire-perimeter` is the live WFIGS service.
 - **Still to verify in a browser** (builder task, §7):
-  - whether `fire-perimeter` shows past perimeters;
   - how GOES GeoColor uses the `d:` day and time;
   - the longest `d:` range in each mode;
   - with `t:tsd` in Smoke mode, a past `,<day>` was rewritten to `,24hrs`, so check what the
@@ -191,14 +190,28 @@ available) and cite the standard-versus-NRT FAQ entry by ID.
 ### 5.3 Shared link rules
 
 - **Segment order:** `t:` (if any), `m:` (omitted for Basic), `d:`, `l:`, `@`.
-- **Time Based coloring:** `t:tsd` on `timing`, `missing_detections` and `next_overpass`
-  links, and on `fire_progress` overview links.
+- **Time Based coloring** (owner, 2026-12-20) comes in two forms:
+  - `t:tsd` colors by hours since detection. It is used for links of one day or less
+    (`today`, `24hrs`, a single day), so even detections within one day can be told apart.
+  - `t:tsd-daily` colors by days since detection, up to 5 days. It is used for links of two
+    days or more.
+
+  Either form goes on `timing`, `missing_detections` and `next_overpass` links, and on
+  `fire_progress` overview links.
 - **Imagery:** one true-color layer per link, for that link's day. Use `noaa21_crtc` where its
   imagery covers the day, else `noaa20_crtc`, else `viirs_crtc`, else MODIS (`aqua_crc`).
   Imagery links use the Blue Marble basemap (as in the gold standard). Fire-only Advanced
   links keep Dark Gray (FR-MAP-010).
-- **Fire perimeters:** `fire-perimeter` on the US/Canada map, only for dates the map has
-  perimeter data (to be verified, §3).
+- **Fire perimeters** (US/Canada map only; owner, 2026-12-20):
+  - `fire-perimeter` shows current perimeters. It is used when the link's last day is within
+    the last 7 days.
+  - `fire-perimeter=all` shows all perimeters from the past 12 months. It is used when the
+    last day is older than that but within 12 months.
+  - Older links get no perimeter layer, and a note says so.
+
+  The owner's examples:
+  - `#m:advanced;d:24hrs;l:fires_landsat_landsat,fires_modis_aqua,fires_viirs_noaa20,fires_viirs_noaa21,fire-perimeter,countries,earth;@-67.7,28.1,4.0z`
+  - `#t:tsd-daily;m:advanced;d:24hrs;l:…,fire-perimeter=all,countries,earth;@-67.7,28.1,4.0z`
 - **Single-day links** are written `d:<day>,<day>` as the map writes them (gold standard). In
   Smoke mode, a range ends with `,<last day>` (FR-MAP-009).
 - **Overlay:** `countries` for a place, as now.
@@ -262,6 +275,24 @@ Basic unless `detailed` is set.
    standard/NRT switching).
 
 **`burned_area`**: unchanged, one link.
+
+### 5.4a Question kinds are a registry
+
+The owner approved the kinds as long as the MCP reliably knows which kind a question
+belongs to, and expects more kinds later. Each kind is one entry in a registry module
+(`src/maplinks/questions.ts`) with these fields:
+
+- `id`;
+- `when`: plain sentences with example user questions, which become the tool's `question`
+  description and the instructions' table, so the classification guidance has one source;
+- the mode it uses;
+- its step builder;
+- its `faq_entries`.
+
+Adding a kind means adding one entry, its builder and its tests. Classification is checked by
+a table of example user questions mapped to kinds. The Papua New Guinea question maps to
+`smoke`, and the Jasper question to `missing_detections`. The table is in the instructions
+for the model and in a test that keeps the registry and the instructions in step.
 
 ### 5.5 Limits and overrides
 
