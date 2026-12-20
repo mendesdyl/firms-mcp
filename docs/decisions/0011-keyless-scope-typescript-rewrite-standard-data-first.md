@@ -72,6 +72,11 @@ tool of its own; `firms_build_api_url` and `firms_build_fire_map_url` use it int
 
 ### 4. Standard data first
 
+> **Superseded for Fire Map links, 2026-12-20.** [ADR-0014](0014-guided-fire-map-link-sets.md)
+> replaces the map-link rules in this section: map links now use the layers at the top of
+> the map's own list, which already show FIRMS's best data. The rules for FIRMS API URLs
+> below stand.
+
 SP data are preferred over NRT wherever SP covers the requested dates. This is the
 owner's rule; the server instructions state it and point to the FAQ entry
 `faq.getting-started.what-are-the-key-differences-between-urt-rt-nrt-and-standard` for

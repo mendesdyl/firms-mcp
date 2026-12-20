@@ -19,7 +19,7 @@ Design records: [ADR-0011](../decisions/0011-keyless-scope-typescript-rewrite-st
 | `firms_search_knowledge` | 1.0.0 | No | Search FIRMS's documentation; entries returned whole and verbatim |
 | `firms_get_knowledge_entry` | 1.0.0 | No | Entries by ID |
 | `firms_list_knowledge_topics` | 1.0.0 | No | Table of contents of the knowledge base |
-| `firms_build_fire_map_url` | 1.0.1 | Map date service | FIRMS Fire Map links, standard layers first |
+| `firms_build_fire_map_url` | 2.0.0 | Map date service | Guided sets of FIRMS Fire Map links, one per step, with the answering step marked |
 | `firms_build_api_url` | 1.0.0 | Map date service | FIRMS API URLs with `[MAP_KEY]`; missing-data answers |
 | `firms_build_kml_footprint_url` | 1.0.0 | No | KML fire footprint download links |
 | `firms_list_data_sources` | 1.0.0 | Map date service | Source catalog, standard processing first, with current dates |
@@ -79,31 +79,53 @@ Returns `sections` (ID, title, count, and entries when asked) and the knowledge 
 
 ## URL building
 
-### `firms_build_fire_map_url` (v1.0.1)
+### `firms_build_fire_map_url` (v2.0.0)
 
-Links into the FIRMS Fire Map ([grammar](MAP_LINKS.md)), each with a plain-language
-`description` (FR-MAP-001 … FR-MAP-010). Links match the map's own hash: no area-of-interest
-box, the place in the middle of the map's visible area, fire layers sorted, Dark Gray basemap
-for fire views, detailed borders and roads for views of a place. Mode `smoke` adds the OMPS Aerosol
-Index at a regional zoom; agents are told to choose it for smoke, haze, or air-quality questions.
+A guided set of Fire Map links ([grammar](MAP_LINKS.md), [design](GUIDED_FIRE_MAP_LINKS.md),
+[ADR-0014](../decisions/0014-guided-fire-map-link-sets.md); FR-MAP-001 … FR-MAP-017). The
+model picks a `question` kind from what the user wants to learn; the server picks the mode
+and builds the steps. Links match the map's own hash: no area-of-interest box, the place in
+the middle of the map's visible area, the map's top-of-list fire layers, `t:` first when
+Time Based coloring is used.
+
+**Breaking change from 1.0.1:** `question` is required, and the SP/NRT layer choice by date
+(with its split into links) is removed.
+
+| `question` | Use it for | Mode |
+|---|---|---|
+| `overview` | Where fires are, what is happening | Basic |
+| `smoke` | Smoke, haze, aerosols, air quality (always wins) | Smoke & Aerosols |
+| `missing_detections` | Why detections are few or missing, clouds | Advanced, Time Based |
+| `timing` | When fires were detected, close timing, which overpass | Advanced, Time Based |
+| `next_overpass` | When satellites will next see it | Advanced, orbit tracks |
+| `fire_progress` | How a fire grew over days | Basic (Advanced if detailed) |
+| `detail` | Named satellites, perimeters, geostationary, specific layers | Advanced |
+| `burned_area` | Burn scars | Burned area |
 
 | Parameter | Default | Meaning |
 |---|---|---|
+| `question` | required | One of the kinds above |
 | `map` | global | `global` or `us-canada` |
 | `area` | — | Box shown in the middle of the map's visible area, zoomed to fill it (no box is drawn); or use `center` |
 | `center` | 0, 0 (global) | `{longitude, latitude}` |
 | `zoom` | fitted to `area`; 3 (8 with `center`, 7.1 in smoke mode) | Global 1-16, US/Canada 4-16 |
-| `period` | 24hrs | `today`, `24hrs`, `48hrs`, `72hrs`, `7days` (NRT) |
+| `period` | 24hrs | `today`, `24hrs`, `48hrs`, `72hrs`, `7days` |
 | `start_date` | — | First UTC day, for past dates (instead of `period`) |
 | `end_date` | `start_date` | Last UTC day |
-| `sensors` | defaults | Sensors shown one by one (Advanced mode) |
-| `mode` | automatic | `basic`, `advanced`, `burned_area`, `smoke` (fires with the Aerosol Index), `experimental` |
-| `basemap` | dark_gray (earth in basic and smoke) | Basemap layer ID |
+| `sensors` | the mode's defaults | Narrows the fire layers; counts as a detailed question (moves `overview` and `fire_progress` to Advanced) |
+| `mode` | from `question` | Explicit override: `basic`, `advanced`, `burned_area`, `smoke`, `experimental`; smoke wins over it, with a note |
+| `smoke_focus` | — | For `smoke`: `pyrocumulonimbus` (matching Aerosol Index) or `daytime_movement` (GOES GeoColor step inside GOES coverage, a note outside it) |
+| `detailed` | false | Moves `overview` and `fire_progress` to Advanced |
+| `processing` | — | `compare` only: the standard and NRT layers of the Advanced "NRT and Standard" group |
+| `basemap` | per link (see MAP_LINKS) | Basemap layer ID |
 | `overlays` | countries (detailed) with an area or center, else country-outline | Overlay layer IDs |
 | `extra_layers` | — | More layer IDs; checked against the chosen mode |
 
-Past dates use each sensor's standard-processing layer where SP covers them and its NRT layer
-after; where that choice changes, one link per stretch is returned.
+Result: `links[]`, each with `step` (1 to n), `title` (at most 8 plain words), `look_for` (one
+or two plain sentences), `answers_question` (exactly one true), `url`, `map`, `mode`, `dates`,
+`layers` and `description`; plus `faq_entries` (IDs of the FAQ entries to quote for the kind)
+and notes. A period longer than 31 days is split into consecutive links with a note. The
+server instructions tell agents to give only the links the tool returned, unchanged.
 
 ### `firms_build_api_url` (v1.0.0)
 
