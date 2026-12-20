@@ -71,4 +71,31 @@ describe("smoke set", () => {
     expect(r.links[0]?.mode).toBe("smoke");
     expect(r.notes.join()).toMatch(/[Ss]moke/);
   });
+
+  it("[REQ-FR-MAP-015] keeps step titles short and spells out acronyms", () => {
+    const spelledOut = (text: string, acronym: string) => {
+      const initials = [...text.matchAll(/\b[A-Z][a-z]+/g)].map((m) => m[0][0]);
+      return initials.join("").includes(acronym);
+    };
+    for (const input of [
+      SAIBAI,
+      { ...SAIBAI, smoke_focus: "pyrocumulonimbus" as const },
+      {
+        question: "smoke" as const,
+        area: BOX,
+        period: "24hrs" as const,
+        smoke_focus: "daytime_movement" as const,
+      },
+    ]) {
+      const result = build(input);
+      expect(new Set(result.notes).size).toBe(result.notes.length);
+      for (const link of result.links) {
+        expect(link.title.split(/\s+/).length, link.title).toBeLessThanOrEqual(8);
+        const text = `${link.title} ${link.look_for}`;
+        for (const acronym of text.match(/\b[A-Z]{2,}\b/g) ?? []) {
+          expect(spelledOut(text, acronym), `${acronym} in ${text}`).toBe(true);
+        }
+      }
+    }
+  });
 });

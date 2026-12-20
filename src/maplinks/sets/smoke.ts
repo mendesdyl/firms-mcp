@@ -105,7 +105,7 @@ export function smokeSet(ctx: SetContext): StepSpec[] {
       steps.push({
         title: "Smoke moving through the day",
         look_for:
-          "The GOES GeoColor layer is a true color picture from a geostationary satellite. Step through the day on the map's timeline to watch the smoke move.",
+          "This true color picture comes from a weather satellite that stays over one spot (the Geostationary Operational Environmental Satellite, GOES, GeoColor layer). Step through the day on the map's timeline to watch the smoke move.",
         answers_question: false,
         link: smokeLink(ctx, dayPart(ctx, last), false, goes),
       });
@@ -115,5 +115,6 @@ export function smokeSet(ctx: SetContext): StepSpec[] {
       );
     }
   }
+  ctx.notes.splice(0, ctx.notes.length, ...new Set(ctx.notes));
   return steps;
 }
