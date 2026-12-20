@@ -20,7 +20,7 @@
  * link shows one consistent set of layers. Smoke / Aerosols mode has no standard-processing
  * layers; it shows the map's own fire layers with the OMPS Aerosol Index (FR-MAP-009).
  */
-import { type BoundingBox, checkBox, formatNumber } from "../common/area.js";
+import type { BoundingBox } from "../common/area.js";
 import { addDays, checkDate, describeDates, eachDay, type IsoDate } from "../common/dates.js";
 import { UrlBuilderError } from "../common/errors.js";
 import { FIRMS_BASE_URL, LIMITATIONS } from "../common/links.js";
@@ -39,8 +39,8 @@ import {
 } from "../sources/index.js";
 import { allowedLayers, LINKABLE_MODES, layerTitle, MAP_CATALOG, type MapName } from "./catalog.js";
 import { AEROSOL_OPTIONS, aerosolLayer } from "./layers.js";
+import { checkLayers, formatView, frameView, REFERRAL } from "./link.js";
 
-export const REFERRAL = { utm_source: "firms-mcp", utm_medium: "mcp" } as const;
 export const PERIODS = ["today", "24hrs", "48hrs", "72hrs", "7days"] as const;
 export type Period = (typeof PERIODS)[number];
 const PERIOD_TEXT: Record<Period, string> = {
@@ -58,46 +58,7 @@ const PERIOD_PAST_DAYS: Record<Period, number> = {
   "72hrs": 3,
   "7days": 6,
 };
-/** View when no area or center is given. */
-const DEFAULT_VIEW: Record<MapName, { longitude: number; latitude: number; zoom: number }> = {
-  global: { longitude: 0, latitude: 0, zoom: 3 },
-  "us-canada": { longitude: -100, latitude: 45, zoom: 4 },
-};
 const BASIC_FIRE_LAYER = "fire_layers_basic";
-
-/**
- * The map is in plain longitude/latitude (EPSG:4326) with 256-pixel tiles: one screen pixel
- * spans 360/256/2^zoom degrees. Measured 2026-11-18 on the US/Canada map at zoom 8.6
- * (0.003624° per pixel both ways).
- */
-const DEGREES_PER_PIXEL_AT_ZOOM_0 = 360 / 256;
-/**
- * The window links are framed for (CSS pixels): a 14-inch laptop's browser window. Measured
- * 2026-11-18 at this size, the map fills the window below a 52-pixel header, and on load the
- * map covers part of itself: the mode menu down the right (380 pixels wide), the cursor
- * coordinates along the top (23), and the tool bar and timeline along the bottom (107).
- */
-export const REFERENCE_WINDOW = { width: 1512, height: 860 } as const;
-const MAP_HEADER = 52;
-const MAP_COVERED = { top: 23, right: 380, bottom: 107 } as const;
-/** The part of the map left in view, where links put their subject. */
-export const VISIBLE_MAP = {
-  width: REFERENCE_WINDOW.width - MAP_COVERED.right,
-  height: REFERENCE_WINDOW.height - MAP_HEADER - MAP_COVERED.top - MAP_COVERED.bottom,
-} as const;
-/**
- * Boxes an agent writes for a place are rough and padded ("a rectangle around Maryland"), so
- * the view fits 90 % of the box: its outer edges may fall just outside, and the place itself
- * fills the view (the owner's Maryland link, zoom 8.6).
- */
-const BOX_FILL = 0.9;
-/**
- * Smoke travels hundreds of kilometres from its fires, so smoke links show at least about 12°
- * (some 1,300 km) across the visible map.
- */
-export const SMOKE_MAX_ZOOM = 7.1;
-/** Zoom for a center given without one. */
-const CENTER_ZOOM = 8;
 
 export interface FireMapInput {
   map?: MapName | undefined;
@@ -148,44 +109,6 @@ interface Resolved {
   stretches: Stretch[];
   mode: string;
   basic: boolean;
-}
-
-/** The zoom (to 0.1, rounded down) at which the visible map shows the box (BOX_FILL of it). */
-export function fitZoom(box: BoundingBox): number {
-  const pixelsPerDegree = Math.min(
-    VISIBLE_MAP.width / ((box.east - box.west) * BOX_FILL),
-    VISIBLE_MAP.height / ((box.north - box.south) * BOX_FILL),
-  );
-  return Math.floor(Math.log2(DEGREES_PER_PIXEL_AT_ZOOM_0 * pixelsPerDegree) * 10) / 10;
-}
-
-/**
- * The map center that puts `longitude`, `latitude` in the middle of the visible map: east of it
- * by half the menu's width and south of it by half the difference of the bottom and top bars.
- */
-export function mapCenter(
-  longitude: number,
-  latitude: number,
-  zoom: number,
-): { longitude: number; latitude: number } {
-  const degreesPerPixel = DEGREES_PER_PIXEL_AT_ZOOM_0 / 2 ** zoom;
-  return {
-    longitude: Math.min(longitude + (MAP_COVERED.right / 2) * degreesPerPixel, 180),
-    latitude: Math.max(
-      latitude - ((MAP_COVERED.bottom - MAP_COVERED.top) / 2) * degreesPerPixel,
-      -90,
-    ),
-  };
-}
-
-/** `@lon,lat,zoomz` with the map's own precision: 1 decimal, 2 from zoom 9, 3 from zoom 11. */
-export function formatView(longitude: number, latitude: number, zoom: number): string {
-  const digits = zoom >= 11 ? 3 : zoom >= 9 ? 2 : 1;
-  const fixed = (value: number) => {
-    const text = value.toFixed(digits);
-    return Number(text) === 0 ? (0).toFixed(digits) : text;
-  };
-  return `@${fixed(longitude)},${fixed(latitude)},${fixed(zoom)}z`;
 }
 
 function checkDates(input: FireMapInput, today: IsoDate): { start: IsoDate; end: IsoDate } {
@@ -334,26 +257,6 @@ function resolveStretches(
   return { stretches: stretches.filter((s) => s.sources.length), mode: resolvedMode, basic: false };
 }
 
-/** A hash layer value's ID, without `=<options>`. */
-const layerId = (value: string) => value.split("=")[0] as string;
-
-function checkLayers(layers: string[], mode: string, basemap: string): void {
-  const ids = layers.map(layerId);
-  const unknown = ids.filter((id) => !MAP_CATALOG.layers.has(id));
-  if (unknown.length) throw new UrlBuilderError(`unknown Fire Map layer(s): ${unknown.join(", ")}`);
-  const allowed = allowedLayers(mode);
-  const notInMode = ids.filter((id) => !allowed.has(id));
-  if (notInMode.length) {
-    throw new UrlBuilderError(
-      `layer(s) ${notInMode.join(", ")} are not available in ${mode} mode` +
-        (mode === "basic" ? " (per-satellite fire layers need mode 'advanced')" : ""),
-    );
-  }
-  if (MAP_CATALOG.layers.get(basemap)?.category !== "basemap") {
-    throw new UrlBuilderError(`${JSON.stringify(basemap)} is not a basemap`);
-  }
-}
-
 /**
  * Basemap and overlays when none are given. Fire detections stand out best on Dark Gray; Basic
  * mode has no Dark Gray, and the Aerosol Index reads best over Blue Marble, so those keep the
@@ -406,42 +309,13 @@ export function buildFireMapUrls(
   );
   const smoke = mode === "smoke";
 
-  // View: always a center and zoom. An area is framed (never drawn as a box, FR-MAP-008), and an
-  // area or center is put in the middle of the part of the map left in view.
-  const clampZoom = (zoom: number) => Math.min(Math.max(zoom, limits.min_zoom), limits.max_zoom);
-  let longitude: number;
-  let latitude: number;
-  let zoom: number;
-  let where: string;
-  const regional = input.area !== undefined || input.center !== undefined;
-  if (input.area !== undefined) {
-    const box = checkBox(input.area);
-    longitude = (box.west + box.east) / 2;
-    latitude = (box.south + box.north) / 2;
-    zoom = clampZoom(smoke ? Math.min(fitZoom(box), SMOKE_MAX_ZOOM) : fitZoom(box));
-    where = `the area west ${formatNumber(box.west)}, south ${formatNumber(box.south)}, east ${formatNumber(box.east)}, north ${formatNumber(box.north)}`;
-  } else {
-    const view = DEFAULT_VIEW[mapName];
-    ({ longitude, latitude } = input.center ?? view);
-    if (!(Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90)) {
-      throw new UrlBuilderError("center must have longitude -180 to 180 and latitude -90 to 90");
-    }
-    zoom = input.zoom ?? (input.center ? (smoke ? SMOKE_MAX_ZOOM : CENTER_ZOOM) : view.zoom);
-    if (!(zoom >= limits.min_zoom && zoom <= limits.max_zoom)) {
-      throw new UrlBuilderError(
-        `zoom must be between ${limits.min_zoom} and ${limits.max_zoom} for this map`,
-      );
-    }
-    where = input.center
-      ? `longitude ${formatNumber(Math.round(longitude * 1e4) / 1e4)}, latitude ${formatNumber(Math.round(latitude * 1e4) / 1e4)}`
-      : "";
+  if (input.area !== undefined && input.center !== undefined) {
+    throw new UrlBuilderError("give either an area or a center, not both");
   }
-  const view = regional ? mapCenter(longitude, latitude, zoom) : { longitude, latitude };
-  const location = formatView(view.longitude, view.latitude, zoom);
-  const zoomText = location.slice(1, -1).split(",")[2];
-  where = where
-    ? `${where}, in the middle of the map's visible area (left of its menu) at zoom ${zoomText}${smoke ? ", a regional view, because smoke travels far from its fires" : ""}`
-    : `the map's default view at zoom ${zoomText}`;
+  const regional = input.area !== undefined || input.center !== undefined;
+  const view = frameView(input, mapName, smoke);
+  const where = view.where;
+  const location = formatView(view.longitude, view.latitude, view.zoom);
 
   const background = defaultBackground(mode, regional);
   const basemap = input.basemap ?? background.basemap;
