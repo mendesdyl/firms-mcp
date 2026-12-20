@@ -12,6 +12,25 @@ import { allowedLayers, layerTitle, MAP_CATALOG, type MapName } from "./catalog.
 
 export const REFERRAL = { utm_source: "firms-mcp", utm_medium: "mcp" } as const;
 
+/** The map's recent periods, written by name in `d:` (`d:7days`). */
+export const PERIODS = ["today", "24hrs", "48hrs", "72hrs", "7days"] as const;
+export type Period = (typeof PERIODS)[number];
+export const PERIOD_TEXT: Record<Period, string> = {
+  today: "today (00:00 UTC to now)",
+  "24hrs": "the last 24 hours",
+  "48hrs": "the last 48 hours",
+  "72hrs": "the last 72 hours",
+  "7days": "the last 7 days",
+};
+/** Days before today that each period reaches back (the map's own `getNumDays`). */
+export const PERIOD_PAST_DAYS: Record<Period, number> = {
+  today: 0,
+  "24hrs": 1,
+  "48hrs": 2,
+  "72hrs": 3,
+  "7days": 6,
+};
+
 /** View when no area or center is given. */
 const DEFAULT_VIEW: Record<MapName, { longitude: number; latitude: number; zoom: number }> = {
   global: { longitude: 0, latitude: 0, zoom: 3 },
@@ -235,7 +254,9 @@ export function writeLink(
 export function describeLink(spec: LinkSpec, view: View): string {
   const modeLabel = MAP_CATALOG.modes.get(spec.mode)?.label ?? spec.mode;
   const dates =
-    spec.start === null ? spec.dates : `${describeDates(spec.start, spec.end ?? spec.start)} (UTC)`;
+    spec.start === null
+      ? (PERIOD_TEXT[spec.dates as Period] ?? spec.dates)
+      : `${describeDates(spec.start, spec.end ?? spec.start)} (UTC)`;
   const titles = (ids: string[]) => ids.map((id) => layerTitle(layerId(id))).join(", ");
   const parts: string[] = [];
   if (spec.tab) {

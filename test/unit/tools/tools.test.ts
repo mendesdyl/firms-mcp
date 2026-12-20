@@ -188,16 +188,20 @@ describe("knowledge tools", () => {
 });
 
 describe("URL tools", () => {
-  it("[REQ-FR-MAP-007] [REQ-FR-DATA-008] builds Fire Map links from live coverage", async () => {
+  it("[REQ-FR-MAP-012] [REQ-FR-DATA-008] builds Fire Map links from live coverage", async () => {
     const result = await call("firms_build_fire_map_url", {
       area: BOX,
       sensors: ["viirs_noaa20"],
       start_date: "2026-07-30",
       end_date: "2026-08-01",
     });
-    expect(result.links.map((l: { layers: string[] }) => l.layers[0])).toEqual([
-      "fires_viirs_noaa20_sp",
-      "fires_viirs_noaa20",
+    // The map's top-of-list layer across the end of standard coverage (no split), then the
+    // same view colored by time since detection.
+    expect(
+      result.links.map((l: { dates: string; layers: string[] }) => [l.dates, l.layers[0]]),
+    ).toEqual([
+      ["2026-07-30..2026-08-01", "fires_viirs_noaa20"],
+      ["2026-07-30..2026-08-01", "fires_viirs_noaa20"],
     ]);
     expect(result.coverage.checked).toBe(true);
     expect(result.limitations).toMatch(/cannot fetch, summarize, count, or chart/);

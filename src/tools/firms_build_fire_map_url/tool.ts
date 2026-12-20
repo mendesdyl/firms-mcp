@@ -87,6 +87,8 @@ export const buildFireMapUrl = defineTool({
   }),
   annotations: READ_ONLY_FIRMS,
   async run(input, signal) {
-    return buildFireMapUrls(input, await currentCoverage(signal), today());
+    // Until the tool takes `question` (tool 2.0.0), its links are overview links in the mode asked.
+    const question = input.mode === "burned_area" ? "burned_area" : "overview";
+    return buildFireMapUrls({ ...input, question }, await currentCoverage(signal), today());
   },
 });

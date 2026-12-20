@@ -1,66 +1,47 @@
 /**
- * FIRMS Fire Map deep links (ADR-0006; FR-MAP-001 … FR-MAP-010). The map keeps its state in
+ * FIRMS Fire Map deep links (ADR-0006; FR-MAP-001 … FR-MAP-016). The map keeps its state in
  * the URL hash; the grammar was derived from the map's own parser and writer and verified with
  * cold page loads on the global (`/map/`) and US/Canada (`/usfs/map/`) maps:
  *
- *     #[m:<mode>;]d:<dates>[,<day>];l:<layer>[=<options>],…;@<lon>,<lat>,<zoom>z
+ *     #[t:<tab>;][m:<mode>;]d:<dates>[,<day>];l:<layer>[=<options>],…;@<lon>,<lat>,<zoom>z
  *
- * Links are written the way the map writes its own hash, so a link looks like one a user
- * copied from the map: fire layers sorted by ID, then other layers, overlays, and the basemap;
- * the view as a center and zoom. The map's other location form, `i:<w>,<s>,<e>,<n>`, is never
- * used: it draws a gray area-of-interest box the user cannot turn off (FR-MAP-008). An area is
- * turned into the center and zoom that frame it instead.
+ * The result is a guided set (design GUIDED_FIRE_MAP_LINKS.md): the model names the kind of
+ * question, and the kind's entry in the registry (`questions.ts`) builds ordered steps, each
+ * with a plain title, what to look for, and one link; one step answers the question. Here the
+ * mode, dates and view are resolved once, and each step's link is written by the one link writer
+ * (`link.ts`), in the map's own segment and layer order, never with the `i:` area box.
  *
- * `l:` replaces the map's default layers, so a basemap is always included. Per-satellite and
- * standard-processing layers exist only in modes that list them (Advanced has them all).
- *
- * Standard data first (ADR-0011 §4): for explicit past dates, each sensor shows its
- * standard-processing layer where SP covers the dates and its NRT layer after that. Where the
- * choice changes inside the period, the period is split into one link per stretch, so every
- * link shows one consistent set of layers. Smoke / Aerosols mode has no standard-processing
- * layers; it shows the map's own fire layers with the OMPS Aerosol Index (FR-MAP-009).
+ * Every mode uses the map's top-of-list fire layers: FIRMS shows its best data, standard
+ * processing where it exists, so map links no longer choose between standard and near-real-time
+ * layers (that stays in the FIRMS API builder).
  */
 import type { BoundingBox } from "../common/area.js";
-import { addDays, checkDate, describeDates, eachDay, type IsoDate } from "../common/dates.js";
+import { addDays, checkDate, type IsoDate } from "../common/dates.js";
 import { UrlBuilderError } from "../common/errors.js";
-import { FIRMS_BASE_URL, LIMITATIONS } from "../common/links.js";
+import { LIMITATIONS } from "../common/links.js";
 import {
   type Coverage,
   type CoverageSummary,
   getSensor,
-  getSource,
-  planSensor,
-  planSensors,
-  RECENT_NOTE,
   type SensorId,
-  type SensorPlan,
-  type SourceId,
   summarizeCoverage,
 } from "../sources/index.js";
-import { allowedLayers, LINKABLE_MODES, layerTitle, MAP_CATALOG, type MapName } from "./catalog.js";
-import { AEROSOL_OPTIONS, aerosolLayer } from "./layers.js";
-import { checkLayers, formatView, frameView, REFERRAL } from "./link.js";
+import { LINKABLE_MODES, MAP_CATALOG, type MapName } from "./catalog.js";
+import {
+  describeLink,
+  frameView,
+  PERIOD_PAST_DAYS,
+  PERIODS,
+  type Period,
+  writeLink,
+} from "./link.js";
+import { QUESTION_KINDS, QUESTIONS, type QuestionKind, type SetContext } from "./questions.js";
 
-export const PERIODS = ["today", "24hrs", "48hrs", "72hrs", "7days"] as const;
-export type Period = (typeof PERIODS)[number];
-const PERIOD_TEXT: Record<Period, string> = {
-  today: "today (00:00 UTC to now)",
-  "24hrs": "the last 24 hours",
-  "48hrs": "the last 48 hours",
-  "72hrs": "the last 72 hours",
-  "7days": "the last 7 days",
-};
-/** Days before today that each period reaches back (the map's own `getNumDays`). */
-const PERIOD_PAST_DAYS: Record<Period, number> = {
-  today: 0,
-  "24hrs": 1,
-  "48hrs": 2,
-  "72hrs": 3,
-  "7days": 6,
-};
-const BASIC_FIRE_LAYER = "fire_layers_basic";
+export { PERIODS, type Period } from "./link.js";
 
 export interface FireMapInput {
+  /** The kind of question the user asked; it picks the guided set and its mode. */
+  question: QuestionKind;
   map?: MapName | undefined;
   area?: BoundingBox | undefined;
   center?: { longitude: number; latitude: number } | undefined;
@@ -69,17 +50,28 @@ export interface FireMapInput {
   period?: Period | undefined;
   start_date?: string | undefined;
   end_date?: string | undefined;
-  /** Sensors shown one by one (Advanced mode); without them recent periods use Basic mode. */
+  /** Sensors shown one by one; naming them makes the question detailed (Advanced mode). */
   sensors?: readonly SensorId[] | undefined;
   extra_layers?: readonly string[] | undefined;
   overlays?: readonly string[] | undefined;
   basemap?: string | undefined;
+  /** Only when the user names a mode; smoke questions always use Smoke mode. */
   mode?: string | undefined;
+  smoke_focus?: "pyrocumulonimbus" | "daytime_movement" | undefined;
+  /** Moves `overview` and `fire_progress` to Advanced mode. */
+  detailed?: boolean | undefined;
+  /** Compare standard with near-real-time layers (Advanced mode). */
+  processing?: "compare" | undefined;
   referral?: boolean | undefined;
 }
 
 export interface FireMapLink {
   url: string;
+  /** The step this link belongs to, from 1; the parts of a split range share a step. */
+  step: number;
+  title: string;
+  look_for: string;
+  answers_question: boolean;
   map: MapName;
   mode: string;
   /** Value of the `d:` segment. */
@@ -93,193 +85,74 @@ export interface FireMapLink {
 export interface FireMapResult {
   links: FireMapLink[];
   notes: string[];
+  /** IDs of the FAQ entries to quote for this kind of question. */
+  faq_entries: string[];
   coverage: CoverageSummary;
   limitations: string;
 }
 
-/** One stretch of the period and the fire source each sensor shows during it. */
-interface Stretch {
-  dates: string;
-  start: IsoDate | null;
-  end: IsoDate | null;
-  sources: SourceId[];
-}
-
-interface Resolved {
-  stretches: Stretch[];
-  mode: string;
-  basic: boolean;
-}
-
-function checkDates(input: FireMapInput, today: IsoDate): { start: IsoDate; end: IsoDate } {
-  if (input.start_date === undefined)
-    throw new UrlBuilderError("give start_date as well as end_date");
-  const start = checkDate(input.start_date, "start_date", today);
-  const end = checkDate(input.end_date ?? input.start_date, "end_date", today);
-  if (start > end) throw new UrlBuilderError("start_date is after end_date");
-  return { start, end };
-}
-
 /**
- * Plans for the sensors asked for, or the default sensors plus Landsat where the map shows
- * Landsat by default (the US/Canada map, and Smoke / Aerosols mode) and it has data.
+ * The mode for a question (design §2, §5.1): smoke questions always use Smoke mode; comparing
+ * standard with near-real-time layers needs Advanced; a mode the user named is used next; then
+ * `overview` and `fire_progress` move to Advanced when the question is detailed (`detailed`, or
+ * named sensors); otherwise the kind's own mode.
  */
-function planFor(
-  chosen: SensorId[] | undefined,
-  withLandsat: boolean,
-  start: IsoDate,
-  end: IsoDate,
-  coverage: Coverage,
-  preference: "standard_first" | "nrt" = "standard_first",
-): { plans: SensorPlan[]; notes: string[] } {
-  const planned = planSensors(chosen, start, end, coverage, preference);
-  if (chosen || !withLandsat) return planned;
-  const landsat = planSensor("landsat", start, end, coverage, preference);
-  if (!landsat.runs.length) return planned;
-  return { plans: [...planned.plans, landsat], notes: [...planned.notes, ...landsat.notes] };
-}
-
-function resolveSmoke(
-  input: FireMapInput,
-  chosen: SensorId[] | undefined,
-  coverage: Coverage,
-  today: IsoDate,
-  notes: string[],
-): Resolved {
-  let start: IsoDate;
-  let end: IsoDate;
-  if (input.start_date === undefined && input.end_date === undefined) {
-    const period = input.period ?? "24hrs";
-    if (!PERIODS.includes(period))
-      throw new UrlBuilderError(`period must be one of ${PERIODS.join(", ")}`);
-    // Smoke mode's date picker takes days; the period becomes the same days, written out.
-    end = today;
-    start = addDays(today, -PERIOD_PAST_DAYS[period]);
-  } else {
-    ({ start, end } = checkDates(input, today));
+export function resolveMode(
+  input: Pick<FireMapInput, "question" | "mode" | "detailed" | "sensors" | "processing">,
+): { mode: string; notes: string[] } {
+  const notes: string[] = [];
+  if (input.question === "smoke") {
+    if (input.mode !== undefined && input.mode !== "smoke") {
+      notes.push(
+        `Smoke questions always open Smoke & Aerosols mode, so mode '${input.mode}' was not used.`,
+      );
+    }
+    if (input.processing === "compare") {
+      notes.push(
+        "Comparing standard with near real-time layers needs Advanced mode, which smoke questions do not use.",
+      );
+    }
+    return { mode: "smoke", notes };
   }
-  // The map's fire layers here are its everyday layers; a sensor is shown if FIRMS has any data
-  // for it in the period. Notes about SP versus NRT do not apply to these layers.
-  const { plans, notes: planNotes } = planFor(chosen, true, start, end, coverage);
-  notes.push(
-    ...planNotes.filter(
-      (n) => n.includes("left out of the default") || n.includes(": no data for "),
-    ),
-    "Smoke / Aerosols mode has no standard-processing fire layers; it shows the map's everyday fire layers. For standard-processing detections over the same dates, build an Advanced-mode link.",
-  );
-  const sources = plans
-    .filter((plan) => plan.runs.length)
-    .map((plan) => getSensor(plan.sensor).nrt_source);
-  // `d:<range>,<day>`: the day picks which daily image (the Aerosol Index) is shown.
-  const dates = start === end ? start : `${start}..${end},${end}`;
-  return { stretches: [{ dates, start, end, sources }], mode: "smoke", basic: false };
+  if (input.processing === "compare") {
+    if (input.mode !== undefined && input.mode !== "advanced") {
+      notes.push(
+        `Comparing standard with near real-time layers needs Advanced mode, so mode '${input.mode}' was not used.`,
+      );
+    }
+    return { mode: "advanced", notes };
+  }
+  if (input.mode !== undefined) return { mode: input.mode, notes };
+  if (
+    (input.question === "overview" || input.question === "fire_progress") &&
+    (input.detailed || input.sensors?.length)
+  ) {
+    return { mode: "advanced", notes };
+  }
+  return { mode: QUESTIONS[input.question].mode, notes };
 }
 
-function resolveStretches(
+/** The first and last day asked, and the period if one was given (default: the last 24 hours). */
+function resolveDates(
   input: FireMapInput,
-  mapName: MapName,
-  mode: string | undefined,
-  coverage: Coverage,
   today: IsoDate,
-  notes: string[],
-): Resolved {
+): { start: IsoDate; end: IsoDate; period: Period | undefined } {
   const hasDates = input.start_date !== undefined || input.end_date !== undefined;
   if (input.period !== undefined && hasDates) {
     throw new UrlBuilderError("give either a period or start_date/end_date, not both");
   }
-  const chosen = input.sensors?.length ? input.sensors.map((s) => getSensor(s).id) : undefined;
-  const withLandsat = mapName === "us-canada";
-  if (mode === "smoke") return resolveSmoke(input, chosen, coverage, today, notes);
-
-  if (!hasDates) {
-    const period = input.period ?? "24hrs";
-    if (!PERIODS.includes(period))
-      throw new UrlBuilderError(`period must be one of ${PERIODS.join(", ")}`);
-    const resolvedMode = mode ?? (chosen ? "advanced" : "basic");
-    if (resolvedMode === "basic" && !chosen) {
-      return {
-        stretches: [{ dates: period, start: null, end: null, sources: [] }],
-        mode: resolvedMode,
-        basic: true,
-      };
-    }
-    // Default sensors appear only if FIRMS has NRT data for them in the period's window.
-    const windowStart = addDays(today, -PERIOD_PAST_DAYS[period]);
-    const { plans } = planFor(chosen, withLandsat, windowStart, today, coverage, "nrt");
-    notes.push(RECENT_NOTE);
-    return {
-      stretches: [
-        {
-          dates: period,
-          start: null,
-          end: null,
-          sources: (chosen ?? plans.map((p) => p.sensor)).map((s) => getSensor(s).nrt_source),
-        },
-      ],
-      mode: resolvedMode,
-      basic: false,
-    };
+  if (hasDates) {
+    if (input.start_date === undefined)
+      throw new UrlBuilderError("give start_date as well as end_date");
+    const start = checkDate(input.start_date, "start_date", today);
+    const end = checkDate(input.end_date ?? input.start_date, "end_date", today);
+    if (start > end) throw new UrlBuilderError("start_date is after end_date");
+    return { start, end, period: undefined };
   }
-
-  const { start, end } = checkDates(input, today);
-  const resolvedMode = mode ?? "advanced";
-  if (resolvedMode === "basic" && !chosen) {
-    notes.push(
-      "Basic mode shows FIRMS's combined fire layer; standard-processing layers need mode 'advanced'.",
-    );
-    const dates = start === end ? start : `${start}..${end}`;
-    return { stretches: [{ dates, start, end, sources: [] }], mode: resolvedMode, basic: true };
-  }
-
-  const { plans, notes: planNotes } = planFor(chosen, withLandsat, start, end, coverage);
-  notes.push(...planNotes);
-  const sourcesOn = (day: IsoDate): SourceId[] =>
-    plans.flatMap((plan) =>
-      plan.runs.filter((r) => r.start <= day && day <= r.end).map((r) => r.source),
-    );
-
-  const stretches: Stretch[] = [];
-  for (const day of eachDay(start, end)) {
-    const sources = sourcesOn(day);
-    const last = stretches.at(-1);
-    if (last && last.sources.join() === sources.join()) last.end = day;
-    else stretches.push({ dates: "", start: day, end: day, sources });
-  }
-  for (const s of stretches) s.dates = s.start === s.end ? `${s.start}` : `${s.start}..${s.end}`;
-  if (
-    resolvedMode !== "advanced" &&
-    stretches.some((s) => s.sources.some((id) => getSource(id).processing === "SP"))
-  ) {
-    throw new UrlBuilderError(
-      `standard-processing layers are only in advanced mode; use mode 'advanced' (or leave mode out) for past dates`,
-    );
-  }
-  return { stretches: stretches.filter((s) => s.sources.length), mode: resolvedMode, basic: false };
-}
-
-/**
- * Basemap and overlays when none are given. Fire detections stand out best on Dark Gray; Basic
- * mode has no Dark Gray, and the Aerosol Index reads best over Blue Marble, so those keep the
- * map's own Blue Marble. A view of a place gets the detailed borders and roads overlay as points
- * of reference (owner feedback, 2026-11-18); the map's default world view keeps the basic one.
- */
-function defaultBackground(
-  mode: string,
-  regional: boolean,
-): { basemap: string; overlays: string[] } {
-  const basemap = allowedLayers(mode).has("dark_gray") && mode !== "smoke" ? "dark_gray" : "earth";
-  return { basemap, overlays: [regional ? "countries" : "country-outline"] };
-}
-
-function processingText(sources: SourceId[], mode: string): string {
-  if (!sources.length) return "FIRMS's combined fire layer";
-  if (mode === "smoke") return "the map's everyday fire layers";
-  const sp = sources.filter((id) => getSource(id).processing === "SP");
-  if (sp.length === sources.length) return "standard processing";
-  if (!sp.length) return "near real-time";
-  const labels = (ids: SourceId[]) =>
-    ids.map((id) => getSensor(getSource(id).sensor).label).join(", ");
-  return `standard processing for ${labels(sp)}; near real-time for ${labels(sources.filter((id) => !sp.includes(id)))}`;
+  const period = input.period ?? "24hrs";
+  if (!PERIODS.includes(period))
+    throw new UrlBuilderError(`period must be one of ${PERIODS.join(", ")}`);
+  return { start: addDays(today, -PERIOD_PAST_DAYS[period]), end: today, period };
 }
 
 export function buildFireMapUrls(
@@ -287,93 +160,63 @@ export function buildFireMapUrls(
   coverage: Coverage,
   today: IsoDate,
 ): FireMapResult {
-  const mapName: MapName = input.map ?? "global";
-  const limits = MAP_CATALOG.maps[mapName];
-  if (!limits)
+  if (!(QUESTION_KINDS as readonly string[]).includes(input.question)) {
+    throw new UrlBuilderError(`question must be one of ${QUESTION_KINDS.join(", ")}`);
+  }
+  const map: MapName = input.map ?? "global";
+  if (!MAP_CATALOG.maps[map])
     throw new UrlBuilderError(`map must be one of ${Object.keys(MAP_CATALOG.maps).join(", ")}`);
   if (input.mode !== undefined && !(LINKABLE_MODES as readonly string[]).includes(input.mode)) {
     throw new UrlBuilderError(`mode must be one of ${LINKABLE_MODES.join(", ")}`);
   }
-  if (input.area !== undefined && input.center !== undefined) {
-    throw new UrlBuilderError("give either an area or a center, not both");
-  }
 
-  const notes: string[] = [];
-  const { stretches, mode, basic } = resolveStretches(
+  const { mode, notes } = resolveMode(input);
+  const { start, end, period } = resolveDates(input, today);
+  const ctx: SetContext = {
     input,
-    mapName,
-    input.mode,
-    coverage,
+    map,
+    mode,
+    sensors: input.sensors?.length ? input.sensors.map((s) => getSensor(s).id) : undefined,
+    start,
+    end,
+    period,
     today,
+    coverage,
+    view: frameView(input, map, mode === "smoke"),
     notes,
-  );
-  const smoke = mode === "smoke";
+  };
+  const entry = QUESTIONS[input.question];
+  const steps = entry.build(ctx);
 
-  if (input.area !== undefined && input.center !== undefined) {
-    throw new UrlBuilderError("give either an area or a center, not both");
-  }
-  const regional = input.area !== undefined || input.center !== undefined;
-  const view = frameView(input, mapName, smoke);
-  const where = view.where;
-  const location = formatView(view.longitude, view.latitude, view.zoom);
-
-  const background = defaultBackground(mode, regional);
-  const basemap = input.basemap ?? background.basemap;
-  const overlays = input.overlays ?? background.overlays;
-  const query = (input.referral ?? true) ? `?${new URLSearchParams(REFERRAL)}` : "";
-  const modeLabel = MAP_CATALOG.modes.get(mode)?.label ?? mode;
-  const overlayText = overlays.length ? ` with ${overlays.map(layerTitle).join(", ")}` : "";
-
-  const links = stretches.map((stretch): FireMapLink => {
-    // Fire layers sorted by ID, as the map writes them.
-    const fireLayers = basic
-      ? [BASIC_FIRE_LAYER]
-      : stretch.sources.flatMap((id) => getSource(id).map_layers).sort();
-    const aerosol = smoke && stretch.end ? aerosolLayer(stretch.end) : undefined;
-    const layers = [
-      ...new Set([
-        ...fireLayers,
-        ...(input.extra_layers ?? []),
-        ...(aerosol ? [`${aerosol}${AEROSOL_OPTIONS}`] : []),
-        ...overlays,
-        basemap,
-      ]),
-    ];
-    checkLayers(layers, mode, basemap);
-    const segments = [
-      ...(mode === "basic" ? [] : [`m:${mode}`]),
-      `d:${stretch.dates}`,
-      `l:${layers.join(",")}`,
-      location,
-    ];
-    const datesText =
-      stretch.start === null
-        ? PERIOD_TEXT[stretch.dates as Period]
-        : `${describeDates(stretch.start, stretch.end ?? stretch.start)} (UTC)`;
-    const aerosolText = aerosol
-      ? `, with the ${layerTitle(aerosol)} for ${stretch.end} (UTC) over them (FIRMS describes this mode as "${MAP_CATALOG.modes.get("smoke")?.description ?? ""}")`
-      : "";
+  let step = 0;
+  const links = steps.map((spec): FireMapLink => {
+    if (!spec.continues) step += 1;
+    const { url, layers } = writeLink(spec.link, ctx.view, input.referral ?? true);
     return {
-      url: `${FIRMS_BASE_URL}${limits.path}${query}#${segments.join(";")}`,
-      map: mapName,
-      mode,
-      dates: stretch.dates,
-      start_date: stretch.start,
-      end_date: stretch.end,
+      url,
+      step,
+      title: spec.title,
+      look_for: spec.look_for,
+      answers_question: spec.answers_question,
+      map,
+      mode: spec.link.mode,
+      dates: spec.link.dates,
+      start_date: spec.link.start,
+      end_date: spec.link.end,
       layers,
-      description:
-        `Opens the FIRMS ${mapName === "us-canada" ? "US/Canada " : ""}Fire Map (${modeLabel}) showing ` +
-        `${fireLayers.map(layerTitle).join(", ")} (${processingText(stretch.sources, mode)}) for ${datesText}${aerosolText}, over ${where}, ` +
-        `on the ${layerTitle(basemap)} basemap${overlayText}. The map, not this server, renders FIRMS data; times are UTC.`,
+      description: describeLink(spec.link, ctx.view),
     };
   });
-  if (smoke && links.length && !links.some((l) => l.layers.some((id) => id.includes("aerosol")))) {
-    notes.push(
-      "FIRMS has no OMPS Aerosol Index layer for these dates, so the link shows fires only.",
-    );
+  const answering = new Set(links.filter((l) => l.answers_question).map((l) => l.step));
+  if (answering.size !== 1) {
+    throw new Error(`question '${input.question}' built ${answering.size} answering steps`);
   }
-  if (!links.length)
-    notes.push("No fire data source covers the requested dates, so no link was built.");
 
-  return { links, notes, coverage: summarizeCoverage(coverage), limitations: LIMITATIONS };
+  return {
+    links,
+    notes: [...new Set(notes)],
+    faq_entries: [...entry.faq_entries],
+    coverage: summarizeCoverage(coverage),
+    limitations: LIMITATIONS,
+  };
 }

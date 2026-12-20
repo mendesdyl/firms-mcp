@@ -25,7 +25,10 @@ const BASIC_FIRE_LAYER = "fire_layers_basic";
  * Fire layers for a mode: Basic's combined layer, or the map's top-of-list layers for the
  * sensors asked for (or the default sensors, plus Landsat on the US/Canada map and in Smoke
  * mode). A sensor is included if FIRMS has data for it in the dates; a named sensor with none
- * is left out with a note. `compare` returns both the near-real-time and standard layers.
+ * is left out with a note. The map's top layers already show FIRMS's best data, so notes about
+ * standard versus near-real-time processing are dropped, except when comparing the two:
+ * `compare` returns both the near-real-time and standard layers of each sensor that has a
+ * standard product, and leaves the others (Landsat) out with a note.
  */
 export function fireLayers(
   mode: string,
@@ -52,14 +55,36 @@ export function fireLayers(
   for (const plan of plans.filter((p) => p.runs.length)) {
     const sensor = getSensor(plan.sensor);
     const nrt = getSource(sensor.nrt_source).map_layers;
-    if (processing === "compare") {
-      layers.push(...nrt.map((id) => `${id}_nrt`));
-      if (sensor.sp_source) layers.push(...getSource(sensor.sp_source).map_layers);
-    } else {
+    if (processing !== "compare") {
       layers.push(...nrt);
+    } else if (sensor.sp_source) {
+      layers.push(...nrt.map((id) => `${id}_nrt`), ...getSource(sensor.sp_source).map_layers);
+    } else {
+      notes.push(
+        `${sensor.label} has no standard-processing product, so it is left out of the comparison of standard and near real-time layers.`,
+      );
     }
   }
-  return { layers: layers.sort(), notes };
+  const kept = notes.filter(
+    (note) =>
+      !note.includes("FIRMS has no standard-processing product") &&
+      (processing === "compare" || !note.includes("standard-processing")),
+  );
+  return { layers: layers.sort(), notes: kept };
+}
+
+/** Splits `start`…`end` into consecutive ranges of at most `max` days (the map's longest). */
+export function splitRange(
+  start: IsoDate,
+  end: IsoDate,
+  max = MAX_RANGE_DAYS,
+): [IsoDate, IsoDate][] {
+  const parts: [IsoDate, IsoDate][] = [];
+  for (let from = start; from <= end; from = addDays(from, max)) {
+    const to = addDays(from, max - 1);
+    parts.push([from, to < end ? to : end]);
+  }
+  return parts;
 }
 
 /** True color imagery, newest satellite first, with the dates the map gives each. */

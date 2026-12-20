@@ -45,6 +45,29 @@ describe("guided link layer choices", () => {
       "fires_modis_terra_sp",
     ]);
   });
+  it("[REQ-FR-MAP-012] compares standard with NRT only where a standard product exists", () => {
+    const r = fireLayers(
+      "advanced",
+      ["landsat", "viirs_noaa21"],
+      "us-canada",
+      "2026-07-01",
+      "2026-07-01",
+      COVERAGE,
+      "compare",
+    );
+    expect(r.layers).toEqual(["fires_viirs_noaa21_nrt", "fires_viirs_noaa21_sp"]);
+    expect(r.notes.join()).toMatch(/Landsat.*left out of the comparison/);
+    const plain = fireLayers(
+      "advanced",
+      ["landsat"],
+      "us-canada",
+      "2026-07-01",
+      "2026-07-01",
+      COVERAGE,
+    );
+    expect(plain.layers).toEqual(["fires_landsat_landsat"]);
+    expect(plain.notes.join()).not.toMatch(/standard-processing/);
+  });
   it("[REQ-FR-MAP-012] notes a named satellite with no data for the dates", () => {
     const r = fireLayers(
       "advanced",
