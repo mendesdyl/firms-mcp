@@ -82,23 +82,6 @@ describe("Fire Map links", () => {
     expect(result.notes.join("\n")).not.toMatch(/standard-processing/);
   });
 
-  // replaced in Task 6: the smoke question kind throws "not built yet" until then.
-  it.skip("[REQ-FR-MAP-009] builds the owner's Saibai smoke link: fires, Aerosol Index, regional view", () => {
-    const result = build({
-      question: "smoke",
-      area: { west: 142.1, south: -9.9, east: 143.1, north: -8.9 },
-      period: "7days",
-    });
-    expect(result.links.map((l) => l.url)).toEqual([
-      `${MAP}#m:smoke;d:2026-11-12..2026-11-18,2026-11-18;l:fires_landsat_landsat,fires_modis_aqua,fires_modis_terra,fires_viirs_noaa20,fires_viirs_noaa21,noaa20_omps_aerosol=pal-default..squash,countries,earth;@144.5,-9.8,7.1z`,
-    ]);
-    const [link] = result.links;
-    expect(link?.description).toMatch(/NOAA-20 OMPS Aerosol Index for 2026-11-18/);
-    expect(link?.description).toMatch(/tracking the transport of smoke/);
-    expect(result.notes.join("\n")).toMatch(/Suomi NPP is left out/);
-    expect(result.notes.join("\n")).toMatch(/no standard-processing fire layers/);
-  });
-
   it("[REQ-FR-MAP-009] picks the Aerosol Index satellite by date and keeps an explicit zoom", () => {
     const old = build({
       question: "overview",
@@ -410,13 +393,7 @@ describe("question kinds", () => {
   });
 
   it("[REQ-FR-MAP-011] says which kinds are not built yet", () => {
-    for (const kind of [
-      "smoke",
-      "missing_detections",
-      "timing",
-      "next_overpass",
-      "fire_progress",
-    ] as const)
+    for (const kind of ["missing_detections", "timing", "next_overpass", "fire_progress"] as const)
       expect(() => build({ question: kind })).toThrow(/not built yet/);
     // @ts-expect-error: a question kind is required
     expect(() => build({})).toThrow(/question must be one of/);
