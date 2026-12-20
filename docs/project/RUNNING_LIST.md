@@ -58,6 +58,7 @@ Legend: 🔎 needs research · 🛠 implementation · 📝 documentation · ❓ 
 | WK-31 | 🛠 Owner feedback on Fire Map links (2026-11-18): no gray area-of-interest box, smoke questions get the Smoke / Aerosols view with the OMPS Aerosol Index, links match the map's own hash (layer order, precision, Dark Gray basemap) | Iteration 2 | Built on `feature/map-link-feedback` (FR-MAP-008 … 010, II-33); pull request pending owner review |
 | WK-24 | 📝 Self-hosting guide: Claude Desktop and Claude Code in full; Codex, opencode, and other agents in outline; what public use would need | Iteration 2 | Open |
 | WK-25 | 📝 Revise operations and governance for the keyless scope (ARL4-M2) | Iteration 2 | Open |
+| WK-33 | 🛠 Release process (owner request 2026-12-20): protect `main` (pull requests only, CI required, no admin bypass), the latest-tag rule (only the highest exact `vX.Y.Z` is latest; suffixed tags are prereleases), and a first version tag | Iteration 2 | `main` protected and signed tag `v0.4.0` pushed at `0f7c5da` on 2026-12-20 (the owner chose it over `v0.1.0`: the code there is 0.4.0). Release workflow and ADR-0010 §5 (PRJ-003) on `feature/release-tags`; pull request pending owner review |
 
 ## Decisions needed from the owner
 
