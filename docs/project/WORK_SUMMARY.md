@@ -503,3 +503,20 @@ behind the MCP interface).
   view on the requested week with the Aerosol Index on.
 
 **ARL milestones supported:** ARL4-M1 (integrated behaviour checked against the real map).
+
+### 2026-12-20 — WK-33: release process (`feature/release-tags`)
+
+**What was done**
+
+- `main` protected on GitHub, as the owner chose: pull request required (no approvals; the
+  owner works alone), CI checks `TypeScript (Node 24)`, `TypeScript (Node 26)` and
+  `Container image` required, branches need not be up to date, no admin bypass, no force
+  pushes or deletion. The FAQ sync still works: it opens a pull request from its own branch.
+- `main` at `0f7c5da` tagged `v0.4.0` (signed, annotated) before the guided Fire Map links
+  merge. The request named `v0.1.0`; the owner chose `v0.4.0` because the code reports 0.4.0
+  and 0.1.0 was the iteration-1 Python server.
+- The latest-tag rule (ADR-0010 §5, PRJ-003): only the highest exact `vMAJOR.MINOR.PATCH`
+  tag is latest; suffixed tags are prereleases; tags like `v0-iteration-1` are not versions.
+  A *Release* workflow applies it with GitHub Releases, which the owner asked for.
+
+**ARL milestones supported:** ARL4-M2 (process), ARL8-M3 (maintenance documentation).
