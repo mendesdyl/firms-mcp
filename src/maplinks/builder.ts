@@ -19,9 +19,11 @@ import type { BoundingBox } from "../common/area.js";
 import { addDays, checkDate, type IsoDate } from "../common/dates.js";
 import { UrlBuilderError } from "../common/errors.js";
 import { LIMITATIONS } from "../common/links.js";
+import type { SourceId } from "../sources/catalog.js";
 import {
   type Coverage,
   type CoverageSummary,
+  type DateRange,
   getSensor,
   type SensorId,
   summarizeCoverage,
@@ -155,6 +157,41 @@ function resolveDates(
   return { start: addDays(today, -PERIOD_PAST_DAYS[period]), end: today, period };
 }
 
+/**
+ * When the map date service could not be reached, the saved snapshot ends on the day it was
+ * saved, which would leave out every satellite for later days. For map links, a satellite that
+ * was sending data on (or a day before) the snapshot date is assumed to still be, so its range
+ * is extended to today; satellites that had already ended stay as they were. A satellite with
+ * no data simply shows nothing on the map. Live (checked) coverage is returned unchanged. The
+ * note is given only when a range was extended and the set's dates (`lastDay`) reach past the
+ * snapshot date, since only then does the assumption change what the links show.
+ */
+export function assumeOngoing(
+  coverage: Coverage,
+  today: IsoDate,
+  lastDay: IsoDate = today,
+): { coverage: Coverage; note?: string } {
+  if (coverage.checked) return { coverage };
+  const cutoff = addDays(coverage.as_of, -1);
+  const ranges = {} as Record<SourceId, DateRange>;
+  let extended = false;
+  for (const [id, range] of Object.entries(coverage.ranges) as [SourceId, DateRange][]) {
+    if (range.end >= cutoff && range.end < today) {
+      ranges[id] = { start: range.start, end: today };
+      extended = true;
+    } else {
+      ranges[id] = range;
+    }
+  }
+  return {
+    coverage: { ...coverage, ranges },
+    ...(extended && lastDay > coverage.as_of ? { note: ASSUMED_NOTE(coverage.as_of) } : {}),
+  };
+}
+
+const ASSUMED_NOTE = (asOf: IsoDate) =>
+  `FIRMS's date service could not be checked, so satellites that were sending data on ${asOf} are assumed to still be; a satellite with no data simply shows nothing on the map.`;
+
 export function buildFireMapUrls(
   input: FireMapInput,
   coverage: Coverage,
@@ -172,6 +209,9 @@ export function buildFireMapUrls(
 
   const { mode, notes } = resolveMode(input);
   const { start, end, period } = resolveDates(input, today);
+  const assumed = assumeOngoing(coverage, today, end);
+  coverage = assumed.coverage;
+  if (assumed.note !== undefined) notes.push(assumed.note);
   const ctx: SetContext = {
     input,
     map,

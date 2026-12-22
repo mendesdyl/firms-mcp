@@ -396,6 +396,10 @@ describe("server instructions for map links", () => {
     ]) {
       expect(INSTRUCTIONS).toContain(phrase);
     }
+    // Missing detections over a place on certain days (clouds, overpasses) have a map route too.
+    expect(INSTRUCTIONS).toMatch(
+      /missing over a place on certain days[\s\S]*question: "missing_detections"/,
+    );
     for (const kind of QUESTION_KINDS) expect(INSTRUCTIONS).toContain(kind);
     for (const q of Object.values(QUESTIONS)) {
       for (const ex of q.examples) expect(INSTRUCTIONS).toContain(ex);

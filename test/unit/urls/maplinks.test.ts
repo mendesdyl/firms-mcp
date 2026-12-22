@@ -274,6 +274,25 @@ describe("question kinds", () => {
     expect(resolveMode({ question: "burned_area" }).mode).toBe("burned_area");
   });
 
+  it("[REQ-FR-MAP-011] says when a named mode is overridden", () => {
+    const smoke = resolveMode({ question: "smoke", mode: "advanced" });
+    expect(smoke.notes).toEqual([
+      "Smoke questions always open Smoke & Aerosols mode, so mode 'advanced' was not used.",
+    ]);
+    expect(resolveMode({ question: "smoke", processing: "compare" }).notes).toEqual([
+      "Comparing standard with near real-time layers needs Advanced mode, which smoke questions do not use.",
+    ]);
+    expect(resolveMode({ question: "overview", mode: "basic", processing: "compare" })).toEqual({
+      mode: "advanced",
+      notes: [
+        "Comparing standard with near real-time layers needs Advanced mode, so mode 'basic' was not used.",
+      ],
+    });
+    expect(
+      resolveMode({ question: "overview", mode: "advanced", processing: "compare" }).notes,
+    ).toEqual([]);
+  });
+
   it("[REQ-FR-MAP-016] splits ranges longer than 31 days instead of letting the map collapse them", () => {
     const r = build({ question: "overview", start_date: "2026-01-01", end_date: "2026-03-15" });
     expect(r.links.filter((l) => !l.url.includes("t:")).map((l) => l.dates)).toEqual([

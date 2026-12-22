@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFireMapUrls } from "../../../src/maplinks/index.js";
+import { snapshotCoverage } from "../../../src/sources/index.js";
 import { COVERAGE, TODAY } from "./fixtures.js";
 
 const BOX = { west: -119.2, south: 33.8, east: -117.6, north: 34.6 };
@@ -79,7 +80,7 @@ describe("Day-by-day guided sets", () => {
     expect(r.links[1]?.description).not.toMatch(/showing {2}/);
   });
 
-  it("[REQ-FR-MAP-014] timing: Time Based over the dates, then that day's orbit tracks", () => {
+  it("[REQ-FR-MAP-014] timing: Time Based over the dates, then today's orbit tracks", () => {
     const r = build({
       question: "timing",
       map: "us-canada",
@@ -183,5 +184,143 @@ describe("Day-by-day guided sets", () => {
         expect(`${link.title} ${link.look_for}`).not.toMatch(/\b[A-Z]{2,}\b/);
       }
     }
+  });
+});
+
+describe("Guided sets when coverage could not be checked", () => {
+  const LATER = "2026-12-20"; // a month after the snapshot (2026-11-18)
+  const NOTE = /date service could not be checked/;
+  const snapshot = () => snapshotCoverage("test");
+
+  it("[REQ-FR-MAP-012] missing_detections for today keeps default satellites and the orbit step", () => {
+    const r = buildFireMapUrls(
+      { question: "missing_detections", map: "us-canada", area: BOX },
+      snapshot(),
+      LATER,
+    );
+    const answer = r.links.find((l) => l.answers_question);
+    expect(answer?.layers).toContain("fires_viirs_noaa21");
+    expect(r.links.some((l) => l.layers.includes("NOAA-21_Orbit_Asc"))).toBe(true);
+    expect(r.notes.filter((n) => NOTE.test(n))).toHaveLength(1);
+    expect(r.notes.join()).not.toMatch(/NOAA-2[01] is left out/);
+  });
+
+  it("[REQ-FR-MAP-012] a smoke set over the last 7 days has fire layers in step 1", () => {
+    const r = buildFireMapUrls(
+      { question: "smoke", map: "us-canada", area: BOX, period: "7days" },
+      snapshot(),
+      LATER,
+    );
+    const first = r.links.filter((l) => l.step === 1);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.some((l) => l.layers.some((x) => x.startsWith("fires_")))).toBe(true);
+  });
+
+  it("[REQ-FR-MAP-012] does not extend satellites that ended before the snapshot", () => {
+    const r = buildFireMapUrls(
+      { question: "missing_detections", map: "us-canada", area: BOX },
+      snapshot(),
+      LATER,
+    );
+    // Suomi NPP ended before the snapshot, so it is not extended to today.
+    expect(r.links.flatMap((l) => l.layers)).not.toContain("fires_viirs_snpp");
+    expect(r.links.flatMap((l) => l.layers)).toContain("fires_viirs_noaa21");
+  });
+
+  it("[REQ-FR-MAP-012] live coverage adds no note and is unchanged", () => {
+    const r = build({ question: "missing_detections", map: "us-canada", area: BOX });
+    expect(r.notes.filter((n) => NOTE.test(n))).toHaveLength(0);
+  });
+});
+
+describe("Guided set notes and wording", () => {
+  const LATER = "2026-12-20";
+  const snapshot = () => snapshotCoverage("test");
+  const gapNotes = (notes: string[]) =>
+    notes.filter((n) => /left out of the default sensors/.test(n));
+  const perSatellite = (notes: string[]) => {
+    const counts = new Map<string, number>();
+    for (const n of gapNotes(notes)) {
+      const label = n.split(" is left out")[0] as string;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return counts;
+  };
+
+  it("[REQ-FR-MAP-012] fire_progress over 7 days reports each satellite's gap once", () => {
+    const r = buildFireMapUrls(
+      { question: "fire_progress", map: "us-canada", area: BOX, mode: "advanced", period: "7days" },
+      snapshot(),
+      LATER,
+    );
+    expect(r.links.length).toBeGreaterThan(5);
+    expect(gapNotes(r.notes).length).toBeGreaterThan(0);
+    for (const [label, n] of perSatellite(r.notes)) expect(n, label).toBe(1);
+  });
+
+  it("[REQ-FR-MAP-012] missing_detections reports each satellite's gap once", () => {
+    const r = buildFireMapUrls(
+      { question: "missing_detections", map: "us-canada", area: BOX },
+      snapshot(),
+      LATER,
+    );
+    expect(gapNotes(r.notes).length).toBeGreaterThan(0);
+    for (const [label, n] of perSatellite(r.notes)) expect(n, label).toBe(1);
+  });
+
+  it("[REQ-FR-MAP-015] a smoke 7-day set gives at most one note per missing layer", () => {
+    const r = build({
+      question: "smoke",
+      map: "us-canada",
+      area: BOX,
+      start_date: "2010-01-01",
+      end_date: "2010-01-07",
+    });
+    expect(r.links.length).toBeGreaterThan(5);
+    expect(r.notes.filter((n) => /OMPS Aerosol Index/.test(n))).toHaveLength(1);
+    expect(r.notes.filter((n) => /true color imagery/.test(n)).length).toBeLessThanOrEqual(1);
+  });
+
+  it("[REQ-FR-MAP-014] day sets give one imagery note, not one per day", () => {
+    const r = buildFireMapUrls(
+      {
+        question: "fire_progress",
+        map: "us-canada",
+        area: BOX,
+        start_date: "2020-01-01",
+        end_date: "2020-01-07",
+      },
+      COVERAGE,
+      TODAY,
+    );
+    expect(r.notes.filter((n) => /true color imagery/.test(n)).length).toBeLessThanOrEqual(1);
+  });
+
+  it("[REQ-FR-MAP-014] next_overpass without orbit tracks does not describe them", () => {
+    const r = build({ question: "next_overpass", mode: "basic" });
+    const link = r.links[0];
+    expect(link?.layers.some((l) => /_Orbit_/.test(l))).toBe(false);
+    expect(link?.look_for).not.toMatch(/orbit tracks of the satellites shown|The lines are/);
+    expect(link?.look_for).toMatch(/Advanced mode/);
+    expect(r.notes.join()).toMatch(/no orbit tracks/);
+  });
+
+  it("[REQ-FR-MAP-014] missing_detections over a range says it looks at the last day", () => {
+    const r = build({
+      question: "missing_detections",
+      start_date: "2026-11-10",
+      end_date: "2026-11-12",
+    });
+    expect(r.links.find((l) => l.answers_question)?.dates).toBe("2026-11-12,2026-11-12");
+    expect(r.notes.filter((n) => /last day of the range/.test(n))).toHaveLength(1);
+    const one = build({ question: "missing_detections", start_date: "2026-11-10" });
+    expect(one.notes.join()).not.toMatch(/last day of the range/);
+  });
+
+  it("[REQ-FR-MAP-012] a past-only set has no assumed-satellites note on a snapshot", () => {
+    const r = buildFireMapUrls(JASPER, snapshot(), LATER);
+    expect(r.notes.filter((n) => /date service could not be checked/.test(n))).toHaveLength(0);
+    const today = buildFireMapUrls({ question: "overview" }, snapshot(), LATER);
+    expect(today.notes.filter((n) => /date service could not be checked/.test(n))).toHaveLength(1);
   });
 });

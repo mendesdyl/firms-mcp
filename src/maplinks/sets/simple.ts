@@ -16,8 +16,12 @@ import {
 import { datesValue, type LinkSpec } from "../link.js";
 import type { SetContext, StepSpec } from "../questions.js";
 
-/** The fire layers of the context's mode and sensors for the dates; notes go to the context. */
-export function fires(ctx: SetContext, start: IsoDate, end: IsoDate): string[] {
+/**
+ * The fire layers of the context's mode and sensors for the dates; notes go to the context.
+ * A set of many links over one range passes `quiet` for its day links and calls `fireNotes`
+ * once, so each satellite's gap is reported once for the whole set, not once per day.
+ */
+export function fires(ctx: SetContext, start: IsoDate, end: IsoDate, quiet = false): string[] {
   const processing = ctx.mode === "advanced" ? ctx.input.processing : undefined;
   const { layers, notes } = fireLayers(
     ctx.mode,
@@ -28,8 +32,22 @@ export function fires(ctx: SetContext, start: IsoDate, end: IsoDate): string[] {
     ctx.coverage,
     processing,
   );
-  ctx.notes.push(...notes);
+  if (!quiet) ctx.notes.push(...notes);
   return layers;
+}
+
+/** The notes about fire layers over a whole set's range, reported once. */
+export function fireNotes(ctx: SetContext, start: IsoDate, end: IsoDate): void {
+  fires(ctx, start, end);
+}
+
+/** One note naming the span of days a layer is missing for, or none when `days` is empty. */
+export function missingDaysNote(days: Iterable<IsoDate>, text: (span: string) => string): string[] {
+  const sorted = [...new Set(days)].sort();
+  if (!sorted.length) return [];
+  const first = sorted[0] as IsoDate;
+  const last = sorted.at(-1) as IsoDate;
+  return [text(sorted.length === 1 ? first : `${first} to ${last}`)];
 }
 
 /**
@@ -91,12 +109,17 @@ export function rangeParts(ctx: SetContext): Part[] {
   }));
 }
 
-/** The plain link for a part: fires, extra layers, and in Smoke mode the Aerosol Index. */
-export function rangeLink(ctx: SetContext, part: Part): LinkSpec {
+/**
+ * The plain link for a part: fires, extra layers, and in Smoke mode the Aerosol Index. With
+ * `noAerosol` (a day link in a set of many), the link adds no notes: fire notes are left to
+ * the set, and a day without an Aerosol Index is recorded in `noAerosol` for one set note.
+ */
+export function rangeLink(ctx: SetContext, part: Part, noAerosol?: Set<IsoDate>): LinkSpec {
   let aerosol: string | undefined;
   if (ctx.mode === "smoke") {
     const id = aerosolLayer(part.end);
     if (id) aerosol = `${id}${AEROSOL_OPTIONS}`;
+    else if (noAerosol) noAerosol.add(part.end);
     else
       ctx.notes.push(
         `FIRMS has no OMPS Aerosol Index layer for ${part.end}, so the link shows fires only.`,
@@ -108,7 +131,7 @@ export function rangeLink(ctx: SetContext, part: Part): LinkSpec {
     dates: part.dates,
     start: part.linkStart,
     end: part.linkEnd,
-    fires: fires(ctx, part.start, part.end),
+    fires: fires(ctx, part.start, part.end, noAerosol !== undefined),
     ...(ctx.input.extra_layers?.length ? { extra: [...ctx.input.extra_layers] } : {}),
     ...(aerosol ? { aerosol } : {}),
     ...background(ctx, false),

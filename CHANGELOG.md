@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   for map links; FR-MAP-007 superseded).
 - Time Based coloring (`t:tsd` by hours, `t:tsd-daily` by days), true-color imagery and fire
   perimeters on guided links, day-by-day sets, and a 31-day limit per link with splitting.
+- When FIRMS's date service cannot be checked and the saved snapshot is used, map links assume
+  satellites that were sending data on the snapshot date still are, and say so only when a
+  range was extended and the set's dates reach past the snapshot date.
 - `CONTEXT.md` glossary (TSD first). The server instructions tell agents to give only links the
   tool returned, unchanged.
 

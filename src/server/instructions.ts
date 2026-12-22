@@ -82,7 +82,9 @@ QGIS; otherwise ask whether they work with KML files before suggesting it.
 
 ### MISSING DATA
 When a question touches missing or absent data, use firms_build_api_url with request \
-"missing_data": answer from the saved table, state the date it was saved, and give the live page.
+"missing_data": answer from the saved table, state the date it was saved, and give the live page. \
+When detections seem missing over a place on certain days (clouds, overpasses), also build Fire \
+Map links with question: "missing_detections".
 
 ### COORDINATES AND TIME
 Areas are boxes {west, south, east, north} in decimal degrees, LONGITUDE FIRST: Boise, Idaho is \
