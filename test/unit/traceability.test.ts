@@ -12,8 +12,8 @@ const yaml = (status: string) => `requirements:
 `;
 
 describe("traceability", () => {
-  it("accepts the four statuses and rejects others", () => {
-    for (const status of ["planned", "implemented", "verified", "deferred"]) {
+  it("accepts the five statuses and rejects others", () => {
+    for (const status of ["planned", "implemented", "verified", "deferred", "superseded"]) {
       expect(loadRequirements(yaml(status))).toHaveLength(1);
     }
     expect(() => loadRequirements(yaml("done"))).toThrow(/bad status/);
@@ -29,5 +29,6 @@ describe("traceability", () => {
     expect(checkTraceability(requirements, tags).unknown).toEqual(["FR-ZZ-999"]);
     expect(checkTraceability(requirements, new Map()).untested).toEqual(["FR-KB-001"]);
     expect(checkTraceability(loadRequirements(yaml("deferred")), new Map()).untested).toEqual([]);
+    expect(checkTraceability(loadRequirements(yaml("superseded")), new Map()).untested).toEqual([]);
   });
 });

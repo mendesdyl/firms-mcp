@@ -22,6 +22,7 @@ npm ci
 | `npm run typecheck` | TypeScript, no output |
 | `npm run build` | Compile to `dist/` |
 | `npm run smoke` | Start `dist/index.js` over stdio and check the handshake and tool list |
+| `npm run desktop` | Choose the version Claude Desktop runs ([Testing in Claude Desktop](TESTING_IN_CLAUDE_DESKTOP.md)) |
 | `npm run contracts` | Regenerate `contracts/tools.json` after changing a tool |
 | `npm run traceability` | Regenerate `docs/project/TRACEABILITY.md` after changing requirements or tests |
 | `npm run dev` | Run from source, restarting on change |

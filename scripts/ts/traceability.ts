@@ -5,7 +5,7 @@
  * - checks the requirements file is well formed;
  * - checks every tag names a known requirement;
  * - checks every requirement verified by `test` whose status is `implemented` or `verified`
- *   has at least one test;
+ *   has at least one test (`deferred` and `superseded` need none);
  * - writes docs/project/TRACEABILITY.md, or with `--check` fails if it is out of date.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ const ID_PATTERN = /^(FR-[A-Z]+|SEC|NFR|DOC|PRJ)(-[0-9]{3}|-[A-Z]+-[0-9]{3})$/;
 const FIELDS = ["id", "title", "source", "rationale", "priority", "verification", "status"];
 const PRIORITIES = new Set(["must", "should", "could"]);
 const VERIFICATIONS = new Set(["test", "inspection", "demonstration", "analysis"]);
-const STATUSES = new Set(["planned", "implemented", "verified", "deferred"]);
+const STATUSES = new Set(["planned", "implemented", "verified", "deferred", "superseded"]);
 
 export interface Requirement {
   id: string;

@@ -7,6 +7,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### 0.5.0 (iteration 2): guided Fire Map link sets
+
+- **Breaking:** `firms_build_fire_map_url` 2.0.0 requires a `question` kind (`overview`,
+  `smoke`, `missing_detections`, `timing`, `next_overpass`, `fire_progress`, `detail`,
+  `burned_area`) and returns a guided set: ordered `links[]` with `step`, `title`, `look_for`
+  and `answers_question`, plus `faq_entries`. New inputs `smoke_focus`, `detailed` and
+  `processing: "compare"`. Mode follows the question: Basic by default, Advanced for detailed
+  questions, Smoke & Aerosols whenever smoke comes up. Server version 0.5.0.
+- Map links use the fire layers at the top of the map's own list (the map shows FIRMS's best
+  data by default). The standard-versus-NRT choice by date, and the splitting of periods for
+  it, are removed from map links; FIRMS API URLs keep standard first
+  ([ADR-0014](docs/decisions/0014-guided-fire-map-link-sets.md), superseding ADR-0011 section 4
+  for map links; FR-MAP-007 superseded).
+- Time Based coloring (`t:tsd` by hours, `t:tsd-daily` by days), true-color imagery and fire
+  perimeters on guided links, day-by-day sets, and a 31-day limit per link with splitting.
+- When FIRMS's date service cannot be checked and the saved snapshot is used, map links assume
+  satellites that were sending data on the snapshot date still are, and say so only when a
+  range was extended and the set's dates reach past the snapshot date.
+- `npm run desktop` switches the version Claude Desktop runs for testing: the latest release, the
+  newest release candidate, `main`, or any branch, tag, or commit (WK-34).
+- `CONTEXT.md` glossary (TSD first). The server instructions tell agents to give only links the
+  tool returned, unchanged.
+
 ### Changed (iteration 2)
 
 - Fire Map links (owner feedback): an area is shown zoomed in, in the middle of the map's visible

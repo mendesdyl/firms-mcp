@@ -504,6 +504,25 @@ behind the MCP interface).
 
 **ARL milestones supported:** ARL4-M1 (integrated behaviour checked against the real map).
 
+### 2026-12-20 — WK-32: guided Fire Map link sets (`feature/guided-map-links`)
+
+**What was done**
+
+- The owner's chat-client feedback (a Papua New Guinea smoke question that got Basic mode;
+  simple past-date questions landing in Advanced mode; FIRMS support's Jasper answer as the
+  model) led to [ADR-0014](../decisions/0014-guided-fire-map-link-sets.md) and a
+  [design](../design/GUIDED_FIRE_MAP_LINKS.md), approved the same day.
+- `firms_build_fire_map_url` 2.0.0 (breaking) takes a required `question` kind and returns a
+  guided set: ordered steps with a plain `title`, a `look_for` sentence, one answering step and
+  the FAQ entries to quote. Mode follows the question, smoke always wins, and every mode uses
+  the map's own top-of-list fire layers, so the standard/NRT choice and splitting are gone from
+  map links (API URLs keep standard first).
+- Time Based coloring (`t:tsd`, `t:tsd-daily`), true-color imagery, perimeters, a 31-day limit
+  with splitting, and day-by-day sets. FR-MAP-007 superseded; FR-MAP-011 … 017 added; `CONTEXT.md`
+  glossary started with TSD. Server 0.5.0.
+
+**ARL milestones supported:** ARL4-M1.
+
 ### 2026-12-20 — WK-33: release process (`feature/release-tags`)
 
 **What was done**

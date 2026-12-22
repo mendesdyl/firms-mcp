@@ -1,15 +1,18 @@
 # FIRMS Fire Map Links — Design
 
-Implements [ADR-0006](../decisions/0006-firms-fire-map-deep-links.md).
-Requirements: FR-MAP-001 … FR-MAP-007. Code: `src/maplinks/` (TypeScript; standard data first
-as described in [URL builders](URL_BUILDERS.md)); iteration 1's Python builder is at tag
-`v0-iteration-1`.
+Implements [ADR-0006](../decisions/0006-firms-fire-map-deep-links.md) and
+[ADR-0014](../decisions/0014-guided-fire-map-link-sets.md) (guided link sets; the question
+kinds and steps are in [Guided Fire Map link sets](GUIDED_FIRE_MAP_LINKS.md)).
+Requirements: FR-MAP-001 … FR-MAP-017 (FR-MAP-007 superseded). Code: `src/maplinks/`
+(TypeScript). Map links use the map's own top-of-list layers; the standard-data-first rule in
+[URL builders](URL_BUILDERS.md) now applies to FIRMS API URLs only. Iteration 1's Python
+builder is at tag `v0-iteration-1`.
 
 ## Grammar (derived from the map's own parser; verified in the browser)
 
 ```
 https://firms.modaps.eosdis.nasa.gov/map/[?utm_source=firms-mcp&utm_medium=mcp]#
-    [m:<mode>;]d:<dates>[,<day>];l:<layer>[=<options>],…;@<lon>,<lat>,<zoom>z
+    [t:<tsd|tsd-daily>;][m:<mode>;]d:<dates>[,<day>];l:<layer>[=<options>],…;@<lon>,<lat>,<zoom>z
 ```
 
 Links are written the way the map writes its own hash (its `update`, `datesToString`,
@@ -18,9 +21,10 @@ from the map.
 
 | Segment | Builder rule |
 |---|---|
-| `m:` | Omitted for Basic. Set to `advanced` automatically when per-satellite sources are requested or dates are past; `burned_area`, `smoke`, `experimental` allowed explicitly. Agents are told to choose `smoke` themselves for smoke, haze, or air-quality questions |
-| `d:` | One of `today`, `24hrs` (default — the map's own default), `48hrs`, `72hrs`, `7days`; or `YYYY-MM-DD`; or `YYYY-MM-DD..YYYY-MM-DD` (UTC days). Future dates rejected. In Smoke / Aerosols mode a period is written as the same days (`7days` → today−6 … today, the map's own `getNumDays`) and a range ends with `,<last day>`: the map's single day, which picks the daily image (the Aerosol Index) shown; without it the map uses the first day |
-| `l:` | Fire layers sorted by ID (as the map writes them), then extra layers, the Aerosol Index in smoke mode, overlays, and the basemap. Every ID must exist in the catalog **and** be available in the chosen mode. Default basemap: Dark Gray where the mode offers it, Blue Marble in Basic (no Dark Gray) and Smoke / Aerosols modes. Default overlay: `countries` (Borders / Roads - DETAILED) for a view of a place, so the user has points of reference; `country-outline` (basic) for the map's default world view |
+| `t:` | Time Based coloring (TSD, time since detection), first in the hash as the map writes it. `tsd` colors by hours, for a link of one day or less (`today`, `24hrs`, a single day); `tsd-daily` colors by days, up to 5, for a link of two days or more. Used on `timing`, `missing_detections`, `next_overpass` and `fire_progress` links. Selects "Time Based" in Basic, Advanced and Smoke / Aerosols modes (checked 2026-12-20) |
+| `m:` | Omitted for Basic. The question kind picks the mode (Basic by default, Advanced for detailed questions, `smoke` whenever smoke comes up, `burned_area`); an explicit `mode` overrides it, except that smoke always wins ([guided sets](GUIDED_FIRE_MAP_LINKS.md)). Past dates no longer force Advanced |
+| `d:` | One of `today`, `24hrs` (default — the map's own default), `48hrs`, `72hrs`, `7days`; or `YYYY-MM-DD`; or `YYYY-MM-DD..YYYY-MM-DD` (UTC days). Future dates rejected, and no link names a future day (the map rewrites one to `today`). A single day is written `d:<day>,<day>` as the map writes it. **At most 31 days in every mode**: the map collapses a longer range (365 days checked) to its last day, so a longer period is split into consecutive links of at most 31 days, with a note. In Smoke / Aerosols mode a period is written as the same days (`7days` → today−6 … today, the map's own `getNumDays`) and a range ends with `,<last day>`: the map's single day, which picks the daily image (the Aerosol Index) shown; without it the map uses the first day |
+| `l:` | In the map's own order: fire layers (sorted by ID), alerts (`fire-perimeter`), orbit tracks, extra layers, the Aerosol Index in smoke mode, overlays, imagery, the basemap. Every ID must exist in the catalog **and** be available in the chosen mode. **Fire layers are the ones at the top of the mode's list** (`fire_layers_basic` in Basic, the plain per-satellite layers elsewhere); `_sp` and `_nrt` layers only with `processing: "compare"` (FIRMS: the map "will always make the 'best' data available by default"). Default basemap: Dark Gray for fire-only Advanced links, Blue Marble in Basic, in Smoke / Aerosols mode, and on any link with true-color imagery (as in FIRMS support's Jasper answer). Default overlay: `countries` (Borders / Roads - DETAILED) for a view of a place, so the user has points of reference; `country-outline` (basic) for the map's default world view |
 | `=<options>` | Layer options. `=pal-<palette>[..squash]` sets an imagery layer's palette; `squash` stretches it to the values on screen. The map writes `noaa20_omps_aerosol=pal-default..squash` for its default, and so do we |
 | `@…z` | Always used. Center (EPSG:4326) and zoom within the map's limits (global 1–16; US/Canada 4–16), with the map's precision: 1 decimal, 2 from zoom 9, 3 from zoom 11. An area or point is put in the middle of the part of the map left in view, and an area is zoomed to fill it (see Framing); smoke links are capped at zoom 7.1 (about 12° across) because smoke travels far from its fires. The map's default world view is not shifted |
 | `i:` | **Never used** (II-33, FR-MAP-008). The map fits the view to `i:<w>,<s>,<e>,<n>` but draws a gray area-of-interest box the user cannot turn off, and fits with a coarse whole-number zoom |
@@ -44,6 +48,19 @@ the middle with more around it; on a smaller one its edges may fall outside.
 **Aerosol Index layers** (dates from the map's layer configuration, 2026-11-18):
 `noaa20_omps_aerosol` from 2025-04-28 (preferred); `snpp_omps_aerosol` 2012-01-26 to
 2026-11-02. A smoke link uses the newest one with data on its last day, or none (with a note).
+The pyrocumulonimbus layers are `noaa20_omps_aerosol_pyro` from 2025-04-28 and
+`snpp_omps_aerosol_pyro` 2012-01-26 to 2026-11-02 (bundle `firms_map.ce43488d.js`, 2026-12-20).
+
+**True-color imagery** (one layer per link, for its day; dates from the same bundle,
+2026-12-20): `noaa21_crtc` from 2024-04-19, else `noaa20_crtc` from 2020-04-25, else
+`viirs_crtc` 2015-11-24 to 2026-11-02, else `aqua_crc` from 2002-07-03. GOES GeoColor
+(`goes_w_color`, `goes_e_color`) covers the last 90 days only, in 30-minute steps.
+
+**Fire perimeters** (US/Canada map only): `fire-perimeter` shows current perimeters, used when
+the link's last day is within the last 7 days; `fire-perimeter=all` shows all perimeters of the
+past 12 months, used when the last day is older but within 12 months; older links have none and
+a note says so. In Basic mode the map marks the layer "data only available 2026-12-13 to
+present"; it is the live WFIGS service.
 
 **Referral parameters** must stay in the query, before the `#`. Placed after it they become
 part of the map state; the map parses past them and rewrites its hash without them, and
@@ -75,6 +92,34 @@ The iteration-1 copy was not changed; it was removed with the Python server (WK-
 | 2026-11-18: `/map/?utm_…#m:smoke;d:2026-11-12..2026-11-18,2026-11-18;l:fires_landsat_landsat,fires_modis_aqua,fires_modis_terra,fires_viirs_noaa20,fires_viirs_noaa21,noaa20_omps_aerosol=pal-default..squash,country-outline,earth;@142.6,-9.4,7.1z` (Saibai Island, builder output) | Smoke / Aerosols mode, week of 12–18 Nov, NOAA-20 Aerosol Index on, five fire layers on, no box. The map rewrote the single day `2026-11-18` (today) as `24hrs` |
 | 2026-11-18, 1512 x 860 window: `…countries,dark_gray;@-76.5,38.7,8.6z` (Maryland, final builder output) | Layers kept as given; the visible area's middle is −77.19, 38.85. With the browser pane hidden, the vector basemap and overlay tiles did not draw for this link or for the owner's own link, a background-tab artefact; with the pane shown, the owner's link with `countries` drew detailed state and county lines |
 | 2026-11-18: the Maryland link with `?utm_source=…` after the zoom instead of before the `#` | Map loads; the parameters are dropped from the hash and `location.search` is empty |
+
+Checked 2026-12-20 (guided link sets design, section 3), on the live map:
+
+| Check | Result |
+|---|---|
+| `t:tsd` in Advanced, Basic and Smoke / Aerosols modes | "Time Based" selected in each |
+| Basic with a 31-day `d:` range on the US/Canada map, and in 2012 on the global map | Accepted |
+| A 365-day `d:` range | Collapsed to its last day, so links are capped at 31 days |
+| A future `d:` day | Rewritten to `today,today`; the map has no "tomorrow" |
+| Advanced orbit tracks | Plain IDs (`NOAA-21_Orbit_Asc`, `NOAA-21_Orbit_Dsc`); the catalog's `_vl_…` names needed a refresh |
+| Layer order the map writes | Fires, alerts (`fire-perimeter`), orbit tracks, overlays, imagery, basemap |
+| Imagery dates | `noaa21_crtc` from 2024-04-19; `noaa20_crtc` from 2020-04-25 |
+| GOES GeoColor | `minDate: -90` (last 90 days), 30-minute time step |
+| `fire-perimeter` | The live WFIGS service; in Basic, "data only available 2026-12-13 to present" |
+| Smoke mode with `t:tsd` and a past `,<day>` | The day was rewritten to `,24hrs`; smoke links use TSD only on `timing` questions |
+
+Live checks of the guided sets (2026-12-20, cold page loads):
+
+| Link | What the map showed |
+|---|---|
+| Jasper step 2: `t:tsd;m:advanced;d:2024-07-24,2024-07-24;l:fires_viirs_noaa21,countries,noaa21_crtc,earth` | Advanced, Time Based (hours), 2024-07-24, one satellite, NOAA-21 imagery under the detections |
+| Today's orbit step: `t:tsd;m:advanced;d:today,today` with NOAA-20, NOAA-21 and `Suomi_NPP_Orbit_*` tracks | NOAA-20 and NOAA-21 fires and tracks kept (4/21 tracks); Suomi NPP fires and tracks dropped by the map because the satellite has no data today. `Suomi_NPP_Orbit_Asc/Dsc` are the map's own IDs |
+| Papua New Guinea smoke step 1: `m:smoke;d:2026-12-14..2026-12-20,2026-12-20` with `noaa20_omps_aerosol=pal-default..squash` | Smoke / Aerosols mode, aerosol layer on (1/6); the map rewrote the dates to its own `7days,today` |
+| Maryland step 2: `t:tsd-daily;d:2026-07-01..2026-07-31;l:fire_layers_basic` | Basic mode, 31 days, Time Based kept |
+
+The map's date service (`/api/map_dates/`) answered with an HTML page on 2026-12-20, so the
+server fell back to its saved dates. Map links then treat satellites still sending data on the
+saved date as ongoing (with a note), so recent links keep their fire layers.
 
 ## Keeping it current
 

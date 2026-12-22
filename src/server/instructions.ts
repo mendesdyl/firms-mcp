@@ -1,10 +1,11 @@
 /**
  * Server instructions sent at initialization (FR-MCP-002, FR-MCP-009; ADR-0011 §2, §4, §5, §7).
  * They state the rules the tools cannot enforce on their own: inform rather than conclude,
- * standard data first, the MAP_KEY placeholder, no estimates of unseen data, KML only for GIS
+ * map links built only by the tool, standard data first on the API, the MAP_KEY placeholder, no estimates of unseen data, KML only for GIS
  * users. They point to FAQ entries by ID and never paraphrase FIRMS's text.
  */
 import { SP_VS_NRT_ENTRY } from "../common/links.js";
+import { questionGuide } from "../maplinks/questions.js";
 
 export const INSTRUCTIONS = `\
 This server gives you NASA FIRMS's own documentation, verbatim, and builds FIRMS Fire Map and \
@@ -24,27 +25,41 @@ as guidance on whether a place is safe.
 FIRMS, call firms_search_knowledge (or firms_get_knowledge_entry, firms_list_knowledge_topics) \
 before answering from memory, and quote or closely follow the entry bodies. \
 firms_list_data_sources lists the sources and the dates FIRMS currently has.
-2. BUILD. firms_build_fire_map_url gives links the user can open in the FIRMS Fire Map; \
+2. BUILD. firms_build_fire_map_url gives a guided set of links, one per step, that the user \
+can open in the FIRMS Fire Map; you choose its required \`question\` kind (see CHOOSING WHAT TO \
+SHOW); \
 firms_build_api_url gives FIRMS API URLs (area CSV, data_availability, MAP_KEY status) and \
 answers missing-data questions from FIRMS's missing-data table; firms_build_kml_footprint_url \
 gives KML downloads.
-3. PRESENT. Give each URL as a Markdown link with short text, for example \
-[Open the FIRMS Fire Map](url), with its label or description, the result's notes, and its \
-limitations. Leave the conclusion to the user.
+3. PRESENT. Give a Fire Map set as numbered steps in plain language: lead with the step marked \
+answers_question (★), then the others in order, each as a Markdown link with short text, for \
+example [Open the FIRMS Fire Map](url), with its title and look_for sentence. Quote the \
+FAQ entries listed in faq_entries that apply (read them with firms_get_knowledge_entry), add \
+the result's notes, and say what the links cannot show. Other URLs: a Markdown link with its \
+label or description, the notes, and the limitations. Leave the conclusion to the user.
 
 ### CHOOSING WHAT TO SHOW
-Pick the map mode and layers from what the user is trying to learn; do not wait for them to \
-name layers. Smoke, haze, air quality, or "how the fires affect the air" → firms_build_fire_map_url \
-with mode "smoke", which shows FIRMS's OMPS Aerosol Index with the fire layers at a regional \
-zoom. FIRMS's fire data do not measure smoke; say that the Aerosol Index layer is FIRMS's smoke \
-and aerosol product and that you have not seen it. Burn scars → mode "burned_area".
+Pick the firms_build_fire_map_url \`question\` from what the user is trying to learn; do not \
+wait for them to name layers or modes:
+${questionGuide()}
+FIRMS's fire data do not measure smoke; for smoke questions say that the Aerosol Index layer is \
+FIRMS's smoke and aerosol product and that you have not seen it. When the place or the dates \
+are unclear, ask one short clarifying question first (which place, which days) rather than \
+guessing.
+
+### LINKS
+Give only links this tool returned, exactly as returned. Never write, shorten, or edit a Fire \
+Map URL, and do not build one by hand from the map's address; if a link is not what the user \
+needs, call the tool again with different input.
 
 ### STANDARD DATA FIRST
-Prefer standard-processing (SP) data over near real-time (NRT) data wherever SP covers the \
-dates; FIRMS explains the difference in FAQ entry ${SP_VS_NRT_ENTRY}: cite it by ID or quote \
-it, do not paraphrase it. The URL tools choose SP automatically, split a period at the end of \
-SP coverage, and say when NRT is used. Ask for NRT (processing "nrt") only when the user \
-explicitly wants it. Recent days are NRT because SP cannot exist for them yet.
+On the Fire Map, FIRMS's own top layers already show its best data, standard processing where \
+it exists and near real-time after that, so the map links do not switch between them; FIRMS \
+explains the difference in FAQ entry ${SP_VS_NRT_ENTRY}: cite it by ID or quote it, do not \
+paraphrase it. For FIRMS API URLs, prefer standard-processing (SP) data wherever SP covers the \
+dates. firms_build_api_url chooses SP automatically, splits a period at the end of SP coverage, \
+and says when NRT is used. Ask for NRT (processing "nrt") only when the user explicitly wants \
+it. Recent days are NRT because SP cannot exist for them yet.
 
 ### MAP_KEY
 FIRMS API URLs need the user's own free MAP_KEY, so they contain the placeholder [MAP_KEY], and \
@@ -67,7 +82,9 @@ QGIS; otherwise ask whether they work with KML files before suggesting it.
 
 ### MISSING DATA
 When a question touches missing or absent data, use firms_build_api_url with request \
-"missing_data": answer from the saved table, state the date it was saved, and give the live page.
+"missing_data": answer from the saved table, state the date it was saved, and give the live page. \
+When detections seem missing over a place on certain days (clouds, overpasses), also build Fire \
+Map links with question: "missing_detections".
 
 ### COORDINATES AND TIME
 Areas are boxes {west, south, east, north} in decimal degrees, LONGITUDE FIRST: Boise, Idaho is \

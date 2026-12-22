@@ -1,7 +1,7 @@
 # URL Builders — Design (iteration 2)
 
 Implements [ADR-0011](../decisions/0011-keyless-scope-typescript-rewrite-standard-data-first.md)
-§2, §4 and §7. Requirements: FR-URL-001 … FR-URL-004, FR-MAP-001 … FR-MAP-007,
+§2, §4 and §7. Requirements: FR-URL-001 … FR-URL-004, FR-MAP-001 … FR-MAP-017 (map links: ADR-0014),
 FR-DATA-002, FR-DATA-008, FR-DATA-010, FR-DATA-011, FR-DATA-015. Running list: WK-22.
 
 The builders are pure functions (the tools in [TOOLS.md](TOOLS.md) call them): they take the request, the date coverage, and today's
@@ -15,7 +15,7 @@ tools that call them (WK-23) fetch the coverage first.
 | `src/sources/selection.ts` | Standard data first: per sensor and day, SP if it covers the day, else NRT, else nothing |
 | `src/apiurls/area.ts` | Area API CSV URLs |
 | `src/apiurls/kml.ts` | KML fire footprint links |
-| `src/maplinks/` | Fire Map links and the layer catalog ([grammar](MAP_LINKS.md)) |
+| `src/maplinks/` | Guided Fire Map link sets, the question-kind registry and the layer catalog ([grammar](MAP_LINKS.md)) |
 | `src/common/` | Dates, areas, the `[MAP_KEY]` placeholder, the limitations statement, related FIRMS pages |
 
 ## Coverage
@@ -27,7 +27,11 @@ shape, nothing recognisable) it returns the snapshot from `sources.json` with
 `checked: false` and a note that coverage could not be checked. If the service stops
 listing one product, that product alone falls back to the snapshot, and the note names it.
 
-## Standard data first
+## Standard data first (FIRMS API URLs)
+
+This rule applies to the FIRMS API URLs and the source catalog. Fire Map links no longer apply
+it: the map's top-of-list layers already show FIRMS's best data, so map links do not choose
+between SP and NRT layers ([ADR-0014](../decisions/0014-guided-fire-map-link-sets.md)).
 
 For each requested sensor, every day of the period gets one choice:
 
@@ -66,12 +70,14 @@ NRT, with a note that SP cannot exist yet for those days.
 
 ## Fire Map links
 
-Grammar and verification: [MAP_LINKS.md](MAP_LINKS.md). Without sensors or dates the link
-is the map's own default (Basic mode, last 24 hours). With explicit dates the link uses
-Advanced mode, where the SP layers live; each sensor shows its SP layer for days SP covers
-and its NRT layer after that. Where any sensor's choice changes inside the period, the
-period is split and one link is returned per stretch, so each link shows one consistent set
-of layers.
+Grammar and verification: [MAP_LINKS.md](MAP_LINKS.md); the sets and their steps:
+[Guided Fire Map link sets](GUIDED_FIRE_MAP_LINKS.md). `firms_build_fire_map_url` takes a
+required `question` kind, which sets the mode (Basic by default, past dates included) and
+the steps. Every mode uses the fire layers at the top of the map's list, which show FIRMS's
+best data. The `_sp` and `_nrt` layers are used only for `processing: "compare"`, and no
+link is split by processing. The coverage lookup is kept only to leave out satellites with
+no data for the dates. A period longer than the map's 31-day limit is split into
+consecutive links of at most 31 days.
 
 ## KML footprints
 

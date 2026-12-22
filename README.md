@@ -42,8 +42,8 @@ added later: [Extending to keyed data](docs/design/EXTENDING_TO_KEYED_DATA.md).
 
 No public endpoint is running yet: nothing is published until the owner has spoken with
 FIRMS (ADR-0011 §9). To use the server now, run your own copy over stdio in a local client
-such as Claude Desktop or Claude Code (see Development below); a step-by-step self-hosting
-guide is running-list item WK-24. To open the API URLs, request a free MAP_KEY at
+such as Claude Desktop ([setup, switching versions, and what to ask](docs/developers/TESTING_IN_CLAUDE_DESKTOP.md))
+or Claude Code (see Development below); a full self-hosting guide is running-list item WK-24. To open the API URLs, request a free MAP_KEY at
 <https://firms.modaps.eosdis.nasa.gov/api/map_key/> and put it in place of `[MAP_KEY]`.
 
 ## Documentation
