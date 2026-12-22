@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows
 - When FIRMS's date service cannot be checked and the saved snapshot is used, map links assume
   satellites that were sending data on the snapshot date still are, and say so only when a
   range was extended and the set's dates reach past the snapshot date.
+- `npm run desktop` switches the version Claude Desktop runs for testing: the latest release, the
+  newest release candidate, `main`, or any branch, tag, or commit (WK-34).
 - `CONTEXT.md` glossary (TSD first). The server instructions tell agents to give only links the
   tool returned, unchanged.
 
