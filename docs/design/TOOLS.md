@@ -107,8 +107,8 @@ Time Based coloring is used.
 | `question` | required | One of the kinds above |
 | `map` | global | `global` or `us-canada` |
 | `area` | — | Box shown in the middle of the map's visible area, zoomed to fill it (no box is drawn); or use `center` |
-| `center` | 0, 0 (global) | `{longitude, latitude}` |
-| `zoom` | fitted to `area`; 3 (8 with `center`, 7.1 in smoke mode) | Global 1-16, US/Canada 4-16 |
+| `center` | map default view: 0, 0 (global), -100, 45 (US/Canada) | `{longitude, latitude}` |
+| `zoom` | fitted to `area`; 3 (US/Canada 4); 8 with `center`; at most 7.1 in smoke mode | Global 1-16, US/Canada 4-16 |
 | `period` | 24hrs | `today`, `24hrs`, `48hrs`, `72hrs`, `7days` |
 | `start_date` | — | First UTC day, for past dates (instead of `period`) |
 | `end_date` | `start_date` | Last UTC day |
@@ -117,12 +117,12 @@ Time Based coloring is used.
 | `smoke_focus` | — | For `smoke`: `pyrocumulonimbus` (matching Aerosol Index) or `daytime_movement` (GOES GeoColor step inside GOES coverage, a note outside it) |
 | `detailed` | false | Moves `overview` and `fire_progress` to Advanced |
 | `processing` | — | `compare` only: the standard and NRT layers of the Advanced "NRT and Standard" group |
-| `basemap` | per link (see MAP_LINKS) | Basemap layer ID |
+| `basemap` | Dark Gray for fire-only Advanced and Burned area links, Blue Marble otherwise | Basemap layer ID |
 | `overlays` | countries (detailed) with an area or center, else country-outline | Overlay layer IDs |
 | `extra_layers` | — | More layer IDs; checked against the chosen mode |
 
 Result: `links[]`, each with `step` (1 to n), `title` (at most 8 plain words), `look_for` (one
-or two plain sentences), `answers_question` (exactly one true), `url`, `map`, `mode`, `dates`,
+or two plain sentences), `answers_question` (true for exactly one step; the parts of a step split at 31 days share it), `url`, `map`, `mode`, `dates`,
 `layers` and `description`; plus `faq_entries` (IDs of the FAQ entries to quote for the kind)
 and notes. A period longer than 31 days is split into consecutive links with a note. The
 server instructions tell agents to give only the links the tool returned, unchanged.

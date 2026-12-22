@@ -108,9 +108,18 @@ Checked 2026-12-20 (guided link sets design, section 3), on the live map:
 | `fire-perimeter` | The live WFIGS service; in Basic, "data only available 2026-12-13 to present" |
 | Smoke mode with `t:tsd` and a past `,<day>` | The day was rewritten to `,24hrs`; smoke links use TSD only on `timing` questions |
 
-Live checks of the guided sets (Jasper step 2, Papua New Guinea smoke step 1, the orbit step
-of today's `missing_detections` set, Maryland `t:tsd-daily` in Basic) are recorded below when
-run.
+Live checks of the guided sets (2026-12-20, cold page loads):
+
+| Link | What the map showed |
+|---|---|
+| Jasper step 2: `t:tsd;m:advanced;d:2024-07-24,2024-07-24;l:fires_viirs_noaa21,countries,noaa21_crtc,earth` | Advanced, Time Based (hours), 2024-07-24, one satellite, NOAA-21 imagery under the detections |
+| Today's orbit step: `t:tsd;m:advanced;d:today,today` with NOAA-20, NOAA-21 and `Suomi_NPP_Orbit_*` tracks | NOAA-20 and NOAA-21 fires and tracks kept (4/21 tracks); Suomi NPP fires and tracks dropped by the map because the satellite has no data today. `Suomi_NPP_Orbit_Asc/Dsc` are the map's own IDs |
+| Papua New Guinea smoke step 1: `m:smoke;d:2026-12-14..2026-12-20,2026-12-20` with `noaa20_omps_aerosol=pal-default..squash` | Smoke / Aerosols mode, aerosol layer on (1/6); the map rewrote the dates to its own `7days,today` |
+| Maryland step 2: `t:tsd-daily;d:2026-07-01..2026-07-31;l:fire_layers_basic` | Basic mode, 31 days, Time Based kept |
+
+The map's date service (`/api/map_dates/`) answered with an HTML page on 2026-12-20, so the
+server fell back to its saved dates. Map links then treat satellites still sending data on the
+saved date as ongoing (with a note), so recent links keep their fire layers.
 
 ## Keeping it current
 

@@ -649,7 +649,7 @@ requirements:
     design: ADR-0014
     status: implemented
   - id: FR-MAP-017
-    title: Fire Map results are guided sets of ordered steps, each with a short plain-language `title`, a `look_for` sentence, and `answers_question` (exactly one step true), plus the FAQ entry IDs to quote (`faq_entries`); the server instructions tell the model to give only links the tool returned, unchanged
+    title: Fire Map results are guided sets of ordered steps, each with a short plain-language `title`, a `look_for` sentence, and `answers_question` (exactly one step true; the parts of a step split at 31 days share it), plus the FAQ entry IDs to quote (`faq_entries`); the server instructions tell the model to give only links the tool returned, unchanged
     source: Owner feedback 2026-12-20
     rationale: Many links with one clearly marked answer help a beginner without overwhelming them; a link the tool did not build may be wrong.
     priority: must

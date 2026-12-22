@@ -31,8 +31,8 @@ The support answer's four links, all with `#t:tsd;m:advanced;d:<day>,<day>;l:fir
 | 2024-08-02 | The first day with detections again (red 21:46 UTC, orange 10:15 UTC, cream 08:35 UTC) |
 
 The MCP should answer every similar question that way. It should give several links, each
-with a plain-language step saying what to look for, and mark the one link that answers the
-question. The MCP, not the model, builds the set (owner's choice, 2026-12-20), so the answer
+with a plain-language step saying what to look for, and mark the one step that answers the
+question (the parts of a step split at 31 days share it). The MCP, not the model, builds the set (owner's choice, 2026-12-20), so the answer
 does not depend on the model remembering a rule. Leaving `mode` out is how the smoke
 question went wrong.
 
@@ -65,7 +65,7 @@ This design still adds a rule against hand-written links (§5.6).
 4. Satellites: show all of the mode's default satellites. Narrow them only when the user asks
    to. Imagery uses VIIRS NOAA-20 or NOAA-21 true color.
 5. Guided sets: the result is ordered steps, each with a short title, a plain-language "what
-   to look for" and a link. Exactly one step is marked as the answer.
+   to look for" and a link. Exactly one step is marked as the answer; the parts of a step split at 31 days share it.
 6. Smoke sets carry the layers that fit the question:
    - always: fires, the OMPS Aerosol Index and true-color imagery;
    - the pyrocumulonimbus Aerosol Index when the user asks about storm clouds made by fire;
@@ -159,7 +159,7 @@ Other inputs are kept: `map`, `area` or `center` with `zoom`, `period` or `start
 `question: smoke` ignores another `mode`, and the result notes that.
 
 Output: `links[]` gains `step` (1…n), `title` (≤ 8 plain words), `look_for` (one or two plain
-sentences) and `answers_question` (exactly one is true). It keeps `url`, `map`, `mode`,
+sentences) and `answers_question` (true for exactly one step; the parts of a split step share it). It keeps `url`, `map`, `mode`,
 `dates`, `layers` and `description`. The result gains `faq_entries`: IDs of the FAQ entries
 the model should quote for this kind of question, for example:
 
@@ -300,7 +300,9 @@ for the model and in a test that keeps the registry and the instructions in step
   consecutive links in the same mode, with a note. The mode never changes to fit.
 - **`mode` given with a question kind** applies to every step. Layers a step needs that the
   mode lacks are dropped, with a note. Basic has the true-color imagery, but not orbit tracks
-  or perimeters. Smoke always wins.
+  or perimeters. Smoke always wins. A named Basic mode with named `sensors` is refused with a
+  message, because the map itself drops per-satellite layers in Basic (MAP_LINKS.md records
+  this); the caller drops `mode` or `sensors`.
 - **`sensors` counts as a detailed question** (owner: "names a satellite or sensor" →
   Advanced). It moves `overview` and `fire_progress` to Advanced, and narrows the fire layers
   of every step.
