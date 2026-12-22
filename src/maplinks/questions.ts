@@ -6,12 +6,12 @@
  * instructions (`questionGuide()`). Adding a kind means adding one entry, its builder and tests.
  */
 import type { IsoDate } from "../common/dates.js";
-import { UrlBuilderError } from "../common/errors.js";
 import { SP_VS_NRT_ENTRY } from "../common/links.js";
 import type { Coverage, SensorId } from "../sources/index.js";
 import type { FireMapInput } from "./builder.js";
 import type { MapName } from "./catalog.js";
 import type { LinkSpec, Period, View } from "./link.js";
+import { fireProgressSet, missingDetectionsSet, nextOverpassSet, timingSet } from "./sets/days.js";
 import { burnedAreaSet, detailSet, overviewSet } from "./sets/simple.js";
 import { smokeSet } from "./sets/smoke.js";
 
@@ -73,13 +73,6 @@ export interface QuestionKindEntry {
   build: (ctx: SetContext) => StepSpec[];
 }
 
-/** Builder for kinds whose sets come in a later task. */
-function notBuiltYet(id: QuestionKind): (ctx: SetContext) => StepSpec[] {
-  return () => {
-    throw new UrlBuilderError(`question '${id}' is not built yet`);
-  };
-}
-
 export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
   overview: {
     id: "overview",
@@ -124,7 +117,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.caveats.how-do-i-know-if-a-fire-detection-was-missed-due-to-cloud-or",
       "faq.getting-started.what-time-does-the-satellite-pass-over-my-area",
     ],
-    build: notBuiltYet("missing_detections"),
+    build: missingDetectionsSet,
   },
   timing: {
     id: "timing",
@@ -138,7 +131,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.getting-started.what-time-does-the-satellite-pass-over-my-area",
       "faq.swaths.what-is-a-satellite-swath",
     ],
-    build: notBuiltYet("timing"),
+    build: timingSet,
   },
   next_overpass: {
     id: "next_overpass",
@@ -153,7 +146,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.swaths.what-is-a-satellite-swath",
       "faq.swaths.why-do-i-sometimes-see-gaps-between-swaths-near-the-equator",
     ],
-    build: notBuiltYet("next_overpass"),
+    build: nextOverpassSet,
   },
   fire_progress: {
     id: "fire_progress",
@@ -167,7 +160,7 @@ export const QUESTIONS: Readonly<Record<QuestionKind, QuestionKindEntry>> = {
       "faq.getting-started.what-does-a-fire-detection-mean-on-the-ground",
       "faq.us-canada.how-do-i-interpret-use-wildfire-perimeter-data-in-the-context",
     ],
-    build: notBuiltYet("fire_progress"),
+    build: fireProgressSet,
   },
   detail: {
     id: "detail",

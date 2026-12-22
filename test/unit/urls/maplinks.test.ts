@@ -392,9 +392,7 @@ describe("question kinds", () => {
     }
   });
 
-  it("[REQ-FR-MAP-011] says which kinds are not built yet", () => {
-    for (const kind of ["missing_detections", "timing", "next_overpass", "fire_progress"] as const)
-      expect(() => build({ question: kind })).toThrow(/not built yet/);
+  it("[REQ-FR-MAP-011] requires a question kind", () => {
     // @ts-expect-error: a question kind is required
     expect(() => build({})).toThrow(/question must be one of/);
   });

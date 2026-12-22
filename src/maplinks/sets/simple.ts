@@ -121,7 +121,7 @@ function partTitle(title: string, index: number, count: number): string {
 }
 
 /** One step over the dates asked: one link, or one per part of a split range. */
-function rangeStep(
+export function rangeStep(
   ctx: SetContext,
   title: string,
   lookFor: string,
