@@ -74,6 +74,13 @@ All notable changes to this project are documented here. The format follows
   26 (ADR-0012). Requirements reclassified for the keyless scope of ADR-0011. The Python
   server remains until the TypeScript server reaches parity.
 
+### Added (release process)
+
+- `main` is protected: changes arrive through pull requests with passing CI. Version tags
+  follow ADR-0010 §5: only the highest exact `vX.Y.Z` tag is the latest release; a tag with
+  text after the last number is a prerelease. A *Release* workflow creates the GitHub Release
+  for each version tag accordingly. First tag: `v0.4.0`.
+
 ### Security
 
 - Dependency updates for published advisories found by `pip-audit` on 2026-11-02: authlib

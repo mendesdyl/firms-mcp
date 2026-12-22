@@ -704,3 +704,11 @@ requirements:
     verification: inspection
     design: ADR-0011
     status: planned
+  - id: PRJ-003
+    title: Only the highest tag of exactly the form vMAJOR.MINOR.PATCH is the latest release; a tag with text after the last number is a prerelease
+    source: Owner request 2026-12-20
+    rationale: Users and tools that follow GitHub's latest release never pick up a test or candidate build.
+    priority: must
+    verification: test
+    design: ADR-0010
+    status: implemented

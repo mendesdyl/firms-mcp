@@ -22,7 +22,7 @@ npm ci
 | `npm run typecheck` | TypeScript, no output |
 | `npm run build` | Compile to `dist/` |
 | `npm run smoke` | Start `dist/index.js` over stdio and check the handshake and tool list |
-| `npm run desktop` | Choose the version Claude Desktop runs ([below](#testing-versions-in-claude-desktop)) |
+| `npm run desktop` | Choose the version Claude Desktop runs ([Testing in Claude Desktop](TESTING_IN_CLAUDE_DESKTOP.md)) |
 | `npm run contracts` | Regenerate `contracts/tools.json` after changing a tool |
 | `npm run traceability` | Regenerate `docs/project/TRACEABILITY.md` after changing requirements or tests |
 | `npm run dev` | Run from source, restarting on change |
@@ -46,27 +46,6 @@ HTTP settings:
 | `FIRMS_MCP_ALLOWED_HOSTS` | — | Comma-separated host names accepted in the `Host` header. Required when `FIRMS_MCP_HOST` is not a loopback address |
 
 To explore interactively: `npx @modelcontextprotocol/inspector node dist/index.js`.
-
-## Testing versions in Claude Desktop
-
-`npm run desktop` chooses which version of the server Claude Desktop runs. Each version is
-built in its own folder beside the checkout (`<checkout>-desktop/builds/`), and the link
-`<checkout>-desktop/current` points at the selected one, so the checkout and its branch are
-never touched. A version that fails to build or start is not selected.
-
-| Command | Version |
-|---|---|
-| `npm run desktop -- latest` | The highest `vMAJOR.MINOR.PATCH` tag |
-| `npm run desktop -- rc` | The newest tag with text after the last number (`v0.5.0-rc1`) |
-| `npm run desktop -- main` | `main` as it is on GitHub |
-| `npm run desktop -- <ref>` | Any branch, tag, or commit (committed work only) |
-| `npm run desktop` | Nothing changes: shows the selected version and the settings below |
-
-Set up once: select a version, run `npm run desktop`, and merge the settings it prints into
-Claude Desktop's configuration (Settings > Developer > Edit Config). After every switch, quit
-Claude Desktop completely and open it again. Its log for the server
-(`~/Library/Logs/Claude/mcp-server-firms.log` on macOS) shows the version that started.
-Run the command again after new commits on a branch; it builds the branch's newest commit.
 
 ## Tests and requirements
 
